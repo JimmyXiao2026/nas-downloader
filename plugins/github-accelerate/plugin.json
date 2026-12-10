@@ -1,0 +1,67 @@
+{
+  "id": "github-accelerate",
+  "name": "GitHub 加速下载",
+  "version": "1.0.0",
+  "author": "JimmyXiao",
+  "description": "把 GitHub 的文件下载链接自动拼上加速前缀（默认 https://fastgit.cc/）。只处理真正的文件（release 附件、raw、archive、codeload），仓库主页、blob 页面、issue 这些不会动。",
+  "entry": "plugin.py",
+  "scope": "url",
+  "enabled": true,
+  "match": [
+    "github.com/*/*/releases/download/*",
+    "github.com/*/*/archive/*",
+    "github.com/*/*/raw/*",
+    "github.com/*/*/suites/*",
+    "raw.githubusercontent.com/*",
+    "codeload.github.com/*",
+    "objects.githubusercontent.com/*",
+    "gist.githubusercontent.com/*"
+  ],
+  "settings": [
+    {
+      "key": "prefix",
+      "type": "text",
+      "label": "加速前缀",
+      "default": "https://fastgit.cc/",
+      "placeholder": "https://fastgit.cc/",
+      "hint": "拼在链接最前面，末尾的 / 会自动补。默认 fastgit.cc；换成别的加速站也写完整地址。"
+    },
+    {
+      "key": "keep_scheme",
+      "type": "bool",
+      "label": "前缀后保留 https://",
+      "default": true,
+      "hint": "开启时生成 https://fastgit.cc/https://github.com/...；关闭则生成 https://fastgit.cc/github.com/..."
+    },
+    {
+      "key": "extra_hosts",
+      "type": "textarea",
+      "label": "额外处理的站点",
+      "default": "",
+      "hint": "每行一条通配符，例如 gitlab.com/*/*/-/archive/*。留空只处理 GitHub。这些站点不做文件类型判断，命中就加速。"
+    },
+    {
+      "key": "user_agent",
+      "type": "text",
+      "label": "下载用 User-Agent",
+      "default": "",
+      "placeholder": "留空 = 跟着全局设置自动换",
+      "hint": "部分加速节点对浏览器 UA 限速，可以在这里单独指定。"
+    },
+    {
+      "key": "cookie",
+      "type": "text",
+      "label": "Cookie",
+      "default": "",
+      "placeholder": "留空 = 不带 Cookie",
+      "hint": "私有仓库或需要登录的 release 可以贴 Cookie，随请求一起发（相当于 curl -H 'Cookie: ...'）。"
+    },
+    {
+      "key": "referer",
+      "type": "text",
+      "label": "Referer",
+      "default": "https://github.com/",
+      "hint": "有些加速节点会校验来源，默认伪装成从 GitHub 点过来的。"
+    }
+  ]
+}
