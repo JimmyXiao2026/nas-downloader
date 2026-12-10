@@ -1,0 +1,28 @@
+services:
+  nas-downloader:
+    build:
+      context: .
+      # 国内拉不到 Docker Hub 时，在 .env 里写 BASE_IMAGE=镜像站地址 即可
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.11-slim}
+        PIP_INDEX: ${PIP_INDEX:-https://mirrors.aliyun.com/pypi/simple/}
+    image: nas-downloader:1.0
+    container_name: nas-downloader
+    restart: unless-stopped
+    ports:
+      - "6800:6800"
+    environment:
+      - TZ=Asia/Shanghai
+      # 默认下载目录，写成 NAS 上的真实路径（因为整卷挂进来了，容器内外路径一致）
+      - DOWNLOAD_DIR=/volume1/JimmyXiao/Downloads
+      - DATA_DIR=/data
+      # 同时下载的任务数
+      - MAX_ACTIVE=2
+      # 每个任务的默认分片（线程）数，1-64，可为奇数
+      - SEGMENTS=32
+    volumes:
+      # 把整卷挂进来，目录选择器才能浏览所有共享文件夹、下载到任意位置。
+      # 只想暴露某个目录时，把这一行换成：- /volume1/Downloads:/volume1/Downloads
+      - /volume1:/volume1
+      # 任务数据库（重启后任务列表、未完成分片状态都靠它）
+      - /volume1/JimmyXiao/Docker/Download/data:/data

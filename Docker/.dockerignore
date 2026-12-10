@@ -1,0 +1,15 @@
+# 构建上下文里只保留镜像需要的东西
+**/__pycache__
+**/*.pyc
+**/.DS_Store
+**/.git
+
+# 本地调试产生的东西，绝不进镜像
+app/data
+app/downloads
+*.db
+*.db-wal
+*.db-shm
+*.part
+*.part.json
+临时文件

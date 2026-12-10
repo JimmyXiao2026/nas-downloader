@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NAS 下载器</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHJlY3QgeD0iMi4yIiB5PSIyLjIiIHdpZHRoPSIxOS42IiBoZWlnaHQ9IjE5LjYiIHJ4PSI1IiBmaWxsPSIjMmQ3ZmY5Ii8+PHBhdGggZD0iTTEyIDYuNnY4LjJtMCAwIDMuMi0zLjJNMTIgMTQuOCA4LjggMTEuNiIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEuOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTYuOCAxNy42aDEwLjQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjkiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg==" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 13px/1.45 "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+    color: #1b1b1b; background: #eef1f4; overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+  /* ---------- 工具栏 ---------- */
+  .toolbar {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 1px;
+    padding: 4px 6px; background: linear-gradient(#fdfdfd, #e8ebef);
+    border-bottom: 1px solid #c3cbd3; overflow-x: auto; overflow-y: hidden;
+  }
+  .tb {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    width: 62px; height: 52px; gap: 2px; padding: 0; flex: 0 0 auto;
+    border: 1px solid transparent; border-radius: 5px;
+    background: transparent; cursor: pointer; color: #2c3238; font-size: 11px;
+    font-family: inherit; white-space: nowrap;
+  }
+  .tb svg { width: 25px; height: 25px; display: block; }
+  .tb:hover:not(:disabled) { background: #dfeeff; border-color: #a9cdf5; }
+  .tb:active:not(:disabled) { background: #c9e0fb; }
+  .tb:disabled { opacity: .35; cursor: default; }
+  .tsep { width: 1px; height: 34px; background: #ced5dc; margin: 0 4px; }
+  /* 退出按钮要放得下「用户名 · 退出」，不能固定 62px */
+  #tbLogout { width: auto; min-width: 62px; padding: 0 10px; max-width: 220px; }
+  #tbLogout span {
+    max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  /* ---------- 列表 ---------- */
+  .grid, .row {
+    display: grid;
+    grid-template-columns: 34px minmax(150px, 1fr) 96px 150px 92px 62px 78px 82px 126px;
+    align-items: center;
+  }
+  .thead {
+    flex: 0 0 auto; height: 28px; font-size: 12px; color: #444;
+    background: linear-gradient(#f6f7f9, #e4e8ec);
+    border-bottom: 1px solid #c3cbd3; padding: 0 4px;
+  }
+  .thead > div { padding: 0 6px; overflow: hidden; white-space: nowrap; }
+  .tbody { flex: 1 1 auto; overflow: auto; background: #fff; position: relative; }
+
+  .row {
+    height: 33px; padding: 0 4px; font-size: 12.5px;
+    border-bottom: 1px solid #f1f3f5; cursor: default;
+  }
+  .row > div { padding: 0 6px; overflow: hidden; white-space: nowrap; }
+  .row:hover { background: #f4f9ff; }
+  .row.selected { background: #cfe3fb; }
+  .row.selected:hover { background: #c2daf8; }
+  .row.done .c-state { color: #2f8f3f; }
+  .row.err .c-state { color: #c0392b; }
+  .row .c-name { text-overflow: ellipsis; }
+  .row .c-icon svg { width: 18px; height: 18px; display: block; }
+  .row .c-size, .row .c-speed, .row .c-eta, .row .c-time { color: #5a636c; font-size: 12px; }
+  .row .c-conn { color: #3f7d3a; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .row .c-conn.idle { color: #a8b2bb; }
+
+  .pbar {
+    position: relative; height: 15px; border-radius: 3px; overflow: hidden;
+    background: #e7ebef; border: 1px solid #c8d1d9;
+  }
+  .pbar i {
+    display: block; height: 100%; width: 0;
+    background: linear-gradient(#86cd7a, #4a9d41);
+    transition: width .25s linear;
+  }
+  .pbar b {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 400; color: #23301f; letter-spacing: .2px;
+  }
+  .empty { padding: 40px 0; text-align: center; color: #9aa4ae; font-size: 13px; }
+
+  /* ---------- 状态栏 ---------- */
+  .statusbar {
+    flex: 0 0 auto; height: 27px; display: flex; align-items: center; gap: 18px;
+    padding: 0 10px; font-size: 12px; color: #4b555e;
+    background: linear-gradient(#f7f8fa, #e6eaee); border-top: 1px solid #c3cbd3;
+  }
+  .statusbar .grow { flex: 1 1 auto; }
+
+  /* ---------- 框选 ---------- */
+  #band {
+    position: fixed; display: none; z-index: 500; pointer-events: none;
+    border: 1px solid #4a90e2; background: rgba(74, 144, 226, .16);
+  }
+
+  /* ---------- 右键菜单 ---------- */
+  .ctx {
+    position: fixed; display: none; z-index: 800; min-width: 168px;
+    background: #fff; border: 1px solid #b6c0ca; border-radius: 4px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 4px 0; font-size: 13px;
+  }
+  .ctx .item { padding: 6px 20px 6px 28px; cursor: default; position: relative; white-space: nowrap; }
+  .ctx .item:hover:not(.dis) { background: #2f7ae5; color: #fff; }
+  .ctx .item.dis { color: #b4bcc4; }
+  .ctx .item .kbd { float: right; color: inherit; opacity: .5; margin-left: 18px; }
+  .ctx .sep { height: 1px; margin: 4px 0; background: #e5e9ed; }
+
+  /* ---------- 触屏与竖屏 ---------- */
+  * { -webkit-tap-highlight-color: transparent; }
+  .row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+  @media (max-width: 760px) {
+    .toolbar { padding: 2px 3px; gap: 0; }
+    .tb { width: 44px; height: 44px; font-size: 9px; gap: 1px; padding: 0; }
+    .tb svg { width: 20px; height: 20px; }
+    .tsep { height: 26px; margin: 0 2px; }
+    /* 退出按钮只留「退出」两字，把用户名让给空间 */
+    #tbLogout { padding: 0; min-width: 44px; max-width: 44px; }
+    #tbLogout span { font-size: 0; max-width: none; }
+    #tbLogout span::after { content: "退出"; font-size: 9px; }
+
+    /* 竖屏只留：图标 / 文件名 / 进度 / 速度 */
+    .grid, .row { grid-template-columns: 28px minmax(80px, 1fr) 86px 62px; }
+    .thead { height: 26px; font-size: 11px; }
+    .thead > div:nth-child(3),
+    .thead > div:nth-child(6),
+    .thead > div:nth-child(7),
+    .thead > div:nth-child(8),
+    .thead > div:nth-child(9) { display: none; }
+    .row { height: 42px; font-size: 13px; }
+    .row .c-size, .row .c-conn, .row .c-eta, .row .c-state, .row .c-time { display: none; }
+    .row .c-speed { font-size: 11.5px; }
+    .pbar { height: 17px; }
+
+    .statusbar { height: 24px; gap: 10px; font-size: 11px; padding: 0 6px; }
+    .ctx { min-width: 150px; font-size: 15px; }
+    .ctx .item { padding: 10px 20px 10px 26px; }
+
+    /* 弹窗：占满宽度，输入框字号 16px 免得 iOS 聚焦时自动放大 */
+    .dlg, .dlg.narrow { width: 100%; max-width: 96vw; max-height: 92vh; }
+    textarea.inp { height: 32vh; }
+    textarea.inp, input.inp, select.inp, .dlg input, .dlg select { font-size: 16px; }
+    .dlg-foot .btn { padding: 9px 16px; }
+    .bw-list { max-height: 42vh; }
+  }
+
+  /* ---------- 弹窗 ---------- */
+  .mask {
+    position: fixed; inset: 0; z-index: 900; display: none;
+    align-items: center; justify-content: center; background: rgba(18, 24, 30, .38);
+  }
+  .mask.show { display: flex; }
+  .dlg {
+    width: 580px; max-width: 94vw; max-height: 88vh; display: flex; flex-direction: column;
+    background: #f6f7f9; border: 1px solid #aeb8c2; border-radius: 7px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .35); overflow: hidden;
+  }
+  .dlg.narrow { width: 440px; }
+  .dlg-head {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 12px; font-weight: 600; font-size: 13px;
+    background: linear-gradient(#eef2f6, #e2e7ed); border-bottom: 1px solid #c9d1d9;
+  }
+  .dlg-head .x {
+    width: 24px; height: 22px; border: 0; background: transparent; cursor: pointer;
+    font-size: 13px; color: #6d7780; border-radius: 3px;
+  }
+  .dlg-head .x:hover { background: #d8dee5; color: #222; }
+  .dlg-tool { flex: 0 0 auto; display: flex; gap: 8px; padding: 9px 12px; }
+  .dlg-body { flex: 1 1 auto; padding: 0 12px 12px; overflow: auto; }
+  .dlg-foot {
+    flex: 0 0 auto; display: flex; justify-content: flex-end; gap: 8px;
+    padding: 9px 12px; border-top: 1px solid #d6dce2; background: #f0f3f6;
+  }
+
+  .btn {
+    padding: 6px 16px; font-size: 13px; font-family: inherit; border-radius: 4px;
+    border: 1px solid #b3bdc7; background: linear-gradient(#fff, #eceff3);
+    cursor: pointer; color: #222;
+  }
+  .btn:hover { background: linear-gradient(#fff, #dfe6ee); }
+  .btn.primary {
+    background: linear-gradient(#5aa9f0, #2f7ae5); border-color: #2a6cc9; color: #fff;
+  }
+  .btn.primary:hover { background: linear-gradient(#6bb4f5, #2a70d6); }
+
+  textarea.inp, input.inp {
+    width: 100%; font: 13px/1.5 Consolas, "Cascadia Mono", monospace;
+    padding: 8px; border: 1px solid #bcc6d0; border-radius: 4px;
+    background: #fff; outline: none; color: #1b1b1b;
+  }
+  textarea.inp { height: 190px; resize: vertical; -webkit-user-select: text; user-select: text; }
+  input.inp { height: 32px; }
+  textarea.inp:focus, input.inp:focus { border-color: #4a90e2; box-shadow: 0 0 0 2px rgba(74,144,226,.15); }
+  .hint { margin: 8px 0 0; font-size: 12px; color: #7d8790; }
+  .dir-row { display: flex; gap: 6px; margin-top: 8px; }
+  .dir-row .inp { flex: 1 1 auto; cursor: pointer; background: #fbfcfd; }
+  .dir-row .btn { flex: 0 0 auto; white-space: nowrap; }
+  .chk { display: flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 13px; cursor: pointer; }
+
+  .bw-path { display: flex; gap: 6px; margin-bottom: 8px; }
+  .bw-path .btn { white-space: nowrap; flex: 0 0 auto; }
+  .bw-path .inp { flex: 1 1 auto; }
+  .bw-list {
+    height: 300px; overflow: auto; border: 1px solid #bcc6d0; border-radius: 4px;
+    background: #fff;
+  }
+  .bw-item {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    font-size: 13px; cursor: default; border-bottom: 1px solid #f3f5f7;
+  }
+  .bw-item:hover { background: #eaf3ff; }
+  .bw-item .nm { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bw-item .sz { color: #8b949c; font-size: 11.5px; }
+  .bw-item svg { width: 17px; height: 17px; flex: 0 0 auto; }
+
+  /* ---------- 选项 ---------- */
+  .fld { margin-bottom: 16px; }
+  .fld > label { display: block; font-size: 12.5px; color: #3a444e; margin-bottom: 6px; }
+  .fld .hint { margin: 6px 0 0; }
+  .rule-head, .rule-row { display: grid; grid-template-columns: 1fr 92px 30px; gap: 6px; align-items: center; }
+  .rule-head { font-size: 12px; color: #7d8790; padding: 0 2px 4px; }
+  .rule-row { margin-bottom: 6px; }
+  .rule-row input.inp { height: 30px; }
+  .rule-row .del {
+    width: 28px; height: 30px; padding: 0; border: 1px solid #d3dae1; border-radius: 4px;
+    background: #fff; cursor: pointer; color: #c0392b; font-size: 12px;
+  }
+  .rule-row .del:hover { background: #fdeeec; border-color: #e0a8a2; }
+  #ruleList:empty + .nodata { display: block; }
+  .nodata { display: none; font-size: 12px; color: #9aa4ae; padding: 2px 2px 8px; }
+
+  /* ---------- 提示 ---------- */
+  #toast {
+    position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%);
+    z-index: 1200; display: flex; flex-direction: column; gap: 6px; align-items: center;
+    pointer-events: none;
+  }
+  #toast div {
+    padding: 7px 16px; border-radius: 4px; font-size: 13px; color: #fff;
+    background: rgba(38, 46, 54, .92); box-shadow: 0 4px 14px rgba(0,0,0,.25);
+    animation: tin .18s ease-out;
+  }
+  #toast div.err { background: rgba(178, 46, 36, .94); }
+  @keyframes tin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="toolbar">
+    <button class="tb" id="tbNew" title="新建任务">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="2.5" width="17" height="19" rx="2.5" fill="#ffffff" stroke="#8a98a6" stroke-width="1.2"/><path d="M12 6.4v7.6" stroke="#2f8f3f" stroke-width="2.4" stroke-linecap="round"/><path d="M8.7 11.2 12 14.5l3.3-3.3" fill="none" stroke="#2f8f3f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 18.2h8" stroke="#d2dae2" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>新建任务</span>
+    </button>
+    <div class="tsep"></div>
+    <button class="tb" id="tbResume" title="继续选中的任务">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2" fill="#eaf7ec" stroke="#2f8f3f" stroke-width="1.4"/><path d="M9.7 7.9 16.7 12l-7 4.1z" fill="#2f8f3f"/></svg>
+      <span>继续</span>
+    </button>
+    <button class="tb" id="tbStop" title="停止选中的任务">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2" fill="#fdeeec" stroke="#c0392b" stroke-width="1.4"/><rect x="8.3" y="8.3" width="7.4" height="7.4" rx="1.2" fill="#c0392b"/></svg>
+      <span>停止</span>
+    </button>
+    <button class="tb" id="tbStopAll" title="停止全部正在下载的任务">
+      <svg viewBox="0 0 24 24"><rect x="2.6" y="4" width="8.6" height="8.6" rx="1.6" fill="#e89188" stroke="#c0392b" stroke-width="1.1"/><rect x="10.4" y="10.4" width="8.6" height="8.6" rx="1.6" fill="#c0392b"/><rect x="14.6" y="4.6" width="7" height="7" rx="1.4" fill="none" stroke="#c0392b" stroke-width="1.1" stroke-dasharray="2 2.2"/></svg>
+      <span>全部停止</span>
+    </button>
+    <div class="tsep"></div>
+    <button class="tb" id="tbDel" title="删除选中的任务">
+      <svg viewBox="0 0 24 24"><path d="M5.6 3.2h7.1l5.6 5.6v12.4H5.6z" fill="#ffffff" stroke="#8a98a6" stroke-width="1.2" stroke-linejoin="round"/><path d="M12.6 3.2v5.6h5.6" fill="none" stroke="#8a98a6" stroke-width="1.2" stroke-linejoin="round"/><path d="M9.2 12.1l6 6M15.2 12.1l-6 6" stroke="#c0392b" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span>删除任务</span>
+    </button>
+    <button class="tb" id="tbDelAll" title="删除全部已完成任务">
+      <svg viewBox="0 0 24 24"><path d="M4.2 6.3h15.6" stroke="#8a98a6" stroke-width="1.6" stroke-linecap="round"/><path d="M9.4 6.3V4.7c0-.7.6-1.3 1.3-1.3h2.6c.7 0 1.3.6 1.3 1.3v1.6" fill="none" stroke="#8a98a6" stroke-width="1.6"/><path d="M6.6 6.3 7.9 19.9c.06.9.8 1.6 1.7 1.6h4.8c.9 0 1.64-.7 1.7-1.6l1.3-13.6" fill="#f7f9fb" stroke="#c0392b" stroke-width="1.4" stroke-linejoin="round"/><path d="M10.3 9.8v8M13.7 9.8v8" stroke="#c0392b" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <span>删除全部</span>
+    </button>
+    <div class="tsep"></div>
+    <button class="tb" id="tbOptions" title="选项：并发任务数、默认分片数与站点分片上限">
+      <svg viewBox="0 0 24 24"><path d="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z" fill="#5f6f7d"/></svg>
+      <span>选项</span>
+    </button>
+    <div class="tsep" style="margin-left:auto"></div>
+    <button class="tb" id="tbLogout" title="退出登录">
+      <svg viewBox="0 0 24 24"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.59L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z" fill="#5f6f7d"/></svg>
+      <span id="userName">退出</span>
+    </button>
+  </div>
+
+  <div class="thead grid">
+    <div></div><div>文件名</div><div>大小</div><div>进度</div>
+    <div>速度</div><div>连接</div><div>剩余时间</div><div>状态</div><div>添加时间</div>
+  </div>
+  <div class="tbody" id="tbody"></div>
+
+  <div class="statusbar">
+    <span id="stLeft">就绪</span>
+    <span class="grow"></span>
+    <span id="stRight"></span>
+  </div>
+</div>
+
+<div id="band"></div>
+<div class="ctx" id="ctx"></div>
+
+<!-- 新建任务 -->
+<div class="mask" id="mNew">
+  <div class="dlg">
+    <div class="dlg-head"><span>新建下载任务</span><button class="x" data-close="mNew">✕</button></div>
+    <div class="dlg-tool">
+      <button class="btn primary" id="btnStart">开始</button>
+      <button class="btn" data-close="mNew">取消</button>
+    </div>
+    <div class="dlg-body">
+      <textarea class="inp" id="urlBox" spellcheck="false" placeholder="每行一个下载链接：&#10;https://example.com/file.zip&#10;https://example.com/movie.mkv"></textarea>
+      <div class="dir-row">
+        <input class="inp" id="dirBox" readonly title="点击选择目录" placeholder="保存目录（默认：点右侧「浏览」选择）" />
+        <button class="btn" id="dirPick">浏览…</button>
+      </div>
+      <div class="hint" id="newHint">支持 HTTP / HTTPS，单任务多线程分片下载；服务器不支持断点续传时自动改为单线程。</div>
+    </div>
+  </div>
+</div>
+
+<!-- 重命名 -->
+<div class="mask" id="mRename">
+  <div class="dlg narrow">
+    <div class="dlg-head"><span>重命名</span><button class="x" data-close="mRename">✕</button></div>
+    <div class="dlg-body" style="padding-top:12px">
+      <input class="inp" id="renameBox" spellcheck="false" />
+    </div>
+    <div class="dlg-foot">
+      <button class="btn primary" id="btnRenameOk">确定</button>
+      <button class="btn" data-close="mRename">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 删除确认 -->
+<div class="mask" id="mDelete">
+  <div class="dlg narrow">
+    <div class="dlg-head"><span>删除任务</span><button class="x" data-close="mDelete">✕</button></div>
+    <div class="dlg-body" style="padding-top:14px">
+      <div id="delText"></div>
+      <label class="chk"><input type="checkbox" id="delFiles" checked /> 同时删除已下载的文件</label>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn primary" id="btnDelOk">删除</button>
+      <button class="btn" data-close="mDelete">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 选项 -->
+<div class="mask" id="mOpt">
+  <div class="dlg" style="width:600px">
+    <div class="dlg-head"><span>选项</span><button class="x" data-close="mOpt">✕</button></div>
+    <div class="dlg-body" style="padding-top:12px">
+      <div class="fld">
+        <label>同时下载任务数（MAX_ACTIVE）</label>
+        <input class="inp" id="optActive" type="number" min="1" max="32" step="1" style="width:110px" />
+        <div class="hint">取值 1–32，超出的任务自动排队；保存后立即生效，不需要重启。</div>
+      </div>
+      <div class="fld">
+        <label>默认分片数（每个任务的下载线程数）</label>
+        <input class="inp" id="optSeg" type="number" min="1" max="64" step="1" style="width:110px" />
+        <div class="hint">取值 1–64，可以是奇数（如 7、15、31）。只影响之后新建的任务，已有任务保持原分片数。</div>
+      </div>
+      <div class="fld">
+        <label>User-Agent（留空自动）</label>
+        <input class="inp" id="optUA" spellcheck="false" placeholder="留空 = 自动：浏览器 UA 被拒时自动改用 curl/wget" />
+        <div class="hint">部分镜像站会拒绝浏览器 UA（如清华源对 ISO 返回 403），留空时引擎会自动换 UA 重试。</div>
+      </div>
+      <div class="fld">
+        <label>站点分片上限</label>
+        <div class="hint" style="margin:0 0 8px">
+          命中站点的单个文件最多分成多少片，优先于默认值；<code>example.com</code> 含子域，<code>*.example.com</code> 只匹配子域。
+        </div>
+        <div class="rule-head"><span>站点域名</span><span>最大分片</span><span></span></div>
+        <div id="ruleList"></div>
+        <div class="nodata" id="ruleEmpty">暂无站点规则，全部使用默认分片数。</div>
+        <button class="btn" id="ruleAdd" style="margin-top:4px">+ 添加站点</button>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn primary" id="optSave">保存</button>
+      <button class="btn" data-close="mOpt">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 目录浏览 / 选择 -->
+<div class="mask" id="mBrowse">
+  <div class="dlg">
+    <div class="dlg-head"><span id="bwTitle">浏览目录</span><button class="x" data-close="mBrowse">✕</button></div>
+    <div class="dlg-body" style="padding-top:10px">
+      <div class="bw-path">
+        <button class="btn" id="bwUp" title="上一级">↑</button>
+        <input class="inp" id="bwPath" spellcheck="false" />
+        <button class="btn" id="bwGo">转到</button>
+      </div>
+      <div class="bw-list" id="bwList"></div>
+    </div>
+    <div class="dlg-foot" id="bwFoot">
+      <button class="btn primary" id="bwPick">选择此目录</button>
+      <button class="btn" data-close="mBrowse">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ======================= 基础工具 ======================= */
+  const $ = (id) => document.getElementById(id);
+  const tbody = $("tbody");
+  const ctxEl = $("ctx");
+
+  const S = {
+    tasks: [],
+    rowEl: new Map(),
+    sel: new Set(),
+    anchor: null,
+    sig: "",
+    delIds: [],
+    delAll: false,
+    bwPath: "",
+    bwPickCb: null,
+  };
+
+  async function api(path, body) {
+    const opt = body === undefined ? {} : {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    };
+    const r = await fetch(path, opt);
+    if (r.status === 401) { location.reload(); throw new Error("登录已失效"); }
+    if (!r.ok) {
+      let msg = "请求失败 (" + r.status + ")";
+      try { const j = await r.json(); if (j && j.detail) msg = j.detail; } catch (e) {}
+      throw new Error(msg);
+    }
+    const ct = r.headers.get("content-type") || "";
+    return ct.includes("json") ? r.json() : r.text();
+  }
+
+  function toast(msg, isErr) {
+    const d = document.createElement("div");
+    d.textContent = msg;
+    if (isErr) d.className = "err";
+    $("toast").appendChild(d);
+    setTimeout(() => d.remove(), 2600);
+  }
+
+  function fmtSize(n) {
+    if (!n || n < 0) return "—";
+    const u = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0, v = n;
+    while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+    return (i === 0 ? v.toFixed(0) : v.toFixed(v >= 100 ? 0 : 1)) + " " + u[i];
+  }
+  function fmtSpeed(n) { return n > 0 ? fmtSize(n) + "/s" : ""; }
+  function fmtTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts * 1000), p = (x) => String(x).padStart(2, "0");
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) +
+           " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function fmtETA(t) {
+    if (t.status !== "downloading" || !t.speed || !t.total) return "";
+    const s = (t.total - t.downloaded) / t.speed;
+    if (!isFinite(s) || s <= 0) return "";
+    if (s > 86400 * 7) return "—";
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+    return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) +
+           ":" + String(sec).padStart(2, "0");
+  }
+  const STATUS = {
+    queued: "等待中", downloading: "下载中", stopped: "已停止",
+    completed: "已完成", error: "出错",
+  };
+
+  const isDone = (t) => t.status === "completed";
+  const isActive = (t) => t.status === "downloading" || t.status === "queued";
+  const canResume = (t) => t.status === "stopped" || t.status === "error";
+  const canStop = (t) => isActive(t);
+
+  function selTasks() { return S.tasks.filter((t) => S.sel.has(t.id)); }
+
+  /* ======================= 列表渲染 ======================= */
+  const EXT_COLOR = {
+    zip: "#b58b2a", rar: "#b58b2a", "7z": "#b58b2a", tar: "#b58b2a", gz: "#b58b2a",
+    mp4: "#c0392b", mkv: "#c0392b", avi: "#c0392b", mov: "#c0392b", ts: "#c0392b",
+    mp3: "#7d3fbf", flac: "#7d3fbf", m4a: "#7d3fbf", wav: "#7d3fbf",
+    jpg: "#2f8f3f", png: "#2f8f3f", gif: "#2f8f3f", webp: "#2f8f3f",
+    pdf: "#c0392b", exe: "#2f6fbf", msi: "#2f6fbf", apk: "#2f8f3f",
+    iso: "#5b6b7b", dmg: "#5b6b7b", nro: "#c0392b",
+  };
+  function fileIcon(name) {
+    const ext = (name.split(".").pop() || "").toLowerCase();
+    const c = EXT_COLOR[ext] || "#8a98a6";
+    return '<svg viewBox="0 0 24 24"><path d="M5 2.2h8.4L19 7.8v14H5z" fill="#fff" stroke="' + c +
+      '" stroke-width="1.4" stroke-linejoin="round"/><path d="M13.2 2.2v5.8H19" fill="none" stroke="' +
+      c + '" stroke-width="1.4" stroke-linejoin="round"/><rect x="7.6" y="15.2" width="9" height="3.2" rx="1" fill="' +
+      c + '" opacity=".85"/></svg>';
+  }
+
+  function makeRow(t) {
+    const el = document.createElement("div");
+    el.className = "row grid";
+    el.dataset.id = t.id;
+    el.innerHTML =
+      '<div class="c-icon"></div>' +
+      '<div class="c-name"></div>' +
+      '<div class="c-size"></div>' +
+      '<div class="c-prog"><div class="pbar"><i></i><b></b></div></div>' +
+      '<div class="c-speed"></div>' +
+      '<div class="c-conn"></div>' +
+      '<div class="c-eta"></div>' +
+      '<div class="c-state"></div>' +
+      '<div class="c-time"></div>';
+    el.addEventListener("mousedown", (e) => onRowDown(e, t.id));
+    // 触屏设备没有可靠的 mousedown，用 pointerdown 兜底
+    el.addEventListener("pointerdown", (e) => {
+      if (e.pointerType && e.pointerType !== "mouse") {
+        e.preventDefault();
+        onRowDown(e, t.id);
+      }
+    });
+    // 长按 = 右键菜单
+    let lpTimer = null, lpX = 0, lpY = 0, lpFired = false;
+    const cancelLP = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } };
+    el.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) { cancelLP(); return; }
+      lpFired = false;
+      lpX = e.touches[0].clientX;
+      lpY = e.touches[0].clientY;
+      cancelLP();
+      lpTimer = setTimeout(() => {
+        lpTimer = null;
+        lpFired = true;
+        if (!S.sel.has(t.id)) { selectOne(t.id); applySelection(); updateBars(); }
+        showCtx({ preventDefault() {}, clientX: lpX, clientY: lpY }, t.id);
+      }, 480);
+    }, { passive: true });
+    el.addEventListener("touchmove", (e) => {
+      if (!lpTimer) return;
+      const p = e.touches[0];
+      if (Math.abs(p.clientX - lpX) > 10 || Math.abs(p.clientY - lpY) > 10) cancelLP();
+    }, { passive: true });
+    el.addEventListener("touchcancel", cancelLP, { passive: true });
+    el.addEventListener("touchend", (e) => {
+      cancelLP();
+      if (lpFired) { lpFired = false; e.preventDefault(); }
+    });
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); showCtx(e, t.id); });
+    el.addEventListener("dblclick", () => onDblClick(t.id));
+    updateRow(t, el);
+    return el;
+  }
+
+  function updateRow(t, el) {
+    el = el || S.rowEl.get(t.id);
+    if (!el) return;
+    const pct = t.total > 0 ? Math.min(100, (t.downloaded / t.total) * 100) : 0;
+    el.querySelector(".c-icon").innerHTML = fileIcon(t.name || t.url);
+    const nm = el.querySelector(".c-name");
+    nm.textContent = t.name || t.url;
+    nm.title = t.url;
+    el.querySelector(".c-size").textContent = t.total > 0 ? fmtSize(t.total) : fmtSize(t.downloaded);
+    el.querySelector(".pbar i").style.width = pct.toFixed(1) + "%";
+    el.querySelector(".pbar b").textContent = t.total > 0 ? pct.toFixed(0) + "%" : "";
+    el.querySelector(".c-speed").textContent = t.status === "downloading" ? fmtSpeed(t.speed) : "";
+    const cc = el.querySelector(".c-conn");
+    const live = t.status === "downloading" ? (t.conn || 0) : 0;
+    const tot = t.conn_total || 0;
+    cc.textContent = t.status === "downloading" && tot ? live + "/" + tot : "";
+    cc.title = tot ? "当前实际在用 " + live + " 条连接，共分 " + tot + " 片" : "";
+    cc.classList.toggle("idle", !live);
+    el.querySelector(".c-eta").textContent = fmtETA(t);
+    const st = el.querySelector(".c-state");
+    st.textContent = STATUS[t.status] || t.status;
+    st.title = t.error || "";
+    el.querySelector(".c-time").textContent = fmtTime(t.created_at);
+    el.classList.toggle("done", t.status === "completed");
+    el.classList.toggle("err", t.status === "error");
+  }
+
+  function render() {
+    const sig = S.tasks.map((t) => t.id).join(",");
+    if (sig !== S.sig) {
+      S.sig = sig;
+      S.rowEl.clear();
+      tbody.textContent = "";
+      if (!S.tasks.length) {
+        const d = document.createElement("div");
+        d.className = "empty";
+        d.textContent = "暂无下载任务，点击「新建任务」开始";
+        tbody.appendChild(d);
+      } else {
+        for (const t of S.tasks) {
+          const el = makeRow(t);
+          S.rowEl.set(t.id, el);
+          tbody.appendChild(el);
+        }
+      }
+    } else {
+      for (const t of S.tasks) updateRow(t);
+    }
+    applySelection();
+    updateBars();
+  }
+
+  function applySelection() {
+    for (const [id, el] of S.rowEl) el.classList.toggle("selected", S.sel.has(id));
+  }
+
+  function updateBars() {
+    const n = S.tasks.length, m = S.sel.size;
+    const act = S.tasks.filter(isActive).length;
+    const totalSpeed = S.tasks.reduce((a, t) => a + (t.status === "downloading" ? (t.speed || 0) : 0), 0);
+    $("stLeft").textContent = "共 " + n + " 个任务" + (m ? "，已选 " + m + " 个" : "") +
+                              "，下载中 " + act + " 个";
+    $("stRight").textContent = totalSpeed > 0 ? "总速度 " + fmtSpeed(totalSpeed) : "";
+    updateToolbar();
+  }
+
+  function updateToolbar() {
+    const sel = selTasks();
+    $("tbResume").disabled = !sel.some(canResume);
+    $("tbStop").disabled = !sel.some(canStop);
+    $("tbDel").disabled = !sel.length;
+    $("tbStopAll").disabled = !S.tasks.some(isActive);
+    $("tbDelAll").disabled = !S.tasks.some(isDone);
+  }
+
+  /* ======================= 选择逻辑（资源管理器风格） ======================= */
+  function selectOne(id) {
+    S.sel.clear();
+    S.sel.add(id);
+    S.anchor = id;
+  }
+  function toggleSel(id) {
+    if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id);
+    S.anchor = id;
+  }
+  function selectRange(id) {
+    const ids = S.tasks.map((t) => t.id);
+    const a = ids.indexOf(S.anchor), b = ids.indexOf(id);
+    if (a < 0 || b < 0) return selectOne(id);
+    const [x, y] = a < b ? [a, b] : [b, a];
+    S.sel.clear();
+    for (let i = x; i <= y; i++) S.sel.add(ids[i]);
+  }
+
+  function onRowDown(e, id) {
+    if (e.button !== 0) return;
+    hideCtx();
+    if (e.shiftKey && S.anchor != null) selectRange(id);
+    else if (e.ctrlKey || e.metaKey) toggleSel(id);
+    else selectOne(id);
+    applySelection();
+    updateBars();
+    e.preventDefault();
+  }
+
+  /* 框选 */
+  function startBand(e) {
+    const keep = e.ctrlKey || e.metaKey;
+    const base = keep ? new Set(S.sel) : new Set();
+    if (!keep) { S.sel.clear(); applySelection(); }
+    const sx = e.clientX, sy = e.clientY;
+    const band = $("band");
+    const rects = [];
+    for (const [id, el] of S.rowEl) rects.push({ id: id, r: el.getBoundingClientRect() });
+    band.style.display = "block";
+    band.style.left = sx + "px";
+    band.style.top = sy + "px";
+    band.style.width = "0px";
+    band.style.height = "0px";
+
+    function move(ev) {
+      const x1 = Math.min(sx, ev.clientX), y1 = Math.min(sy, ev.clientY);
+      const x2 = Math.max(sx, ev.clientX), y2 = Math.max(sy, ev.clientY);
+      band.style.left = x1 + "px";
+      band.style.top = y1 + "px";
+      band.style.width = (x2 - x1) + "px";
+      band.style.height = (y2 - y1) + "px";
+      const hit = [];
+      for (const o of rects) {
+        const r = o.r;
+        if (!(r.right < x1 || r.left > x2 || r.bottom < y1 || r.top > y2)) hit.push(o.id);
+      }
+      S.sel = new Set(base);
+      for (const id of hit) S.sel.add(id);
+      applySelection();
+      updateBars();
+    }
+    function up() {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+      band.style.display = "none";
+      if (S.sel.size) S.anchor = [...S.sel][0];
+      updateBars();
+    }
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+    e.preventDefault();
+  }
+
+  tbody.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;
+    if (e.target.closest(".row")) return;
+    startBand(e);
+  });
+
+  /* ======================= 右键菜单 ======================= */
+  function menuItems() {
+    const sel = selTasks();
+    const single = sel.length === 1 ? sel[0] : null;
+    return [
+      { label: "打开", dis: !(single && isDone(single)), act: () => openFile(single) },
+      { label: "打开文件夹", dis: !sel.length, act: () => openFolder(single || sel[0]) },
+      { sep: true },
+      { label: "重命名", dis: !single, act: () => askRename(single) },
+      { label: "移动…", dis: !sel.length, act: () => askMove(sel.map((t) => t.id)) },
+      { sep: true },
+      { label: "继续下载", dis: !sel.some(canResume), act: () => doResume(sel.filter(canResume).map((t) => t.id)) },
+      { label: "停止下载", dis: !sel.some(canStop), act: () => doStop(sel.filter(canStop).map((t) => t.id)) },
+      { sep: true },
+      { label: "删除任务", dis: !sel.length, act: () => askDelete(sel.map((t) => t.id), false) },
+    ];
+  }
+
+  function showCtx(e, id) {
+    e.preventDefault();
+    if (!S.sel.has(id)) { selectOne(id); applySelection(); updateBars(); }
+    const items = menuItems();
+    ctxEl.textContent = "";
+    for (const it of items) {
+      if (it.sep) {
+        const s = document.createElement("div");
+        s.className = "sep";
+        ctxEl.appendChild(s);
+        continue;
+      }
+      const d = document.createElement("div");
+      d.className = "item" + (it.dis ? " dis" : "");
+      d.textContent = it.label;
+      if (!it.dis) {
+        d.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          hideCtx();
+          it.act();
+        });
+      }
+      ctxEl.appendChild(d);
+    }
+    ctxEl.style.display = "block";
+    ctxEl.style.left = "0px";
+    ctxEl.style.top = "0px";
+    const w = ctxEl.offsetWidth, h = ctxEl.offsetHeight;
+    let x = e.clientX, y = e.clientY;
+    if (x + w > innerWidth - 4) x = innerWidth - w - 4;
+    if (y + h > innerHeight - 4) y = innerHeight - h - 4;
+    ctxEl.style.left = Math.max(2, x) + "px";
+    ctxEl.style.top = Math.max(2, y) + "px";
+  }
+  function hideCtx() { ctxEl.style.display = "none"; }
+  document.addEventListener("mousedown", (e) => {
+    if (!e.target.closest("#ctx")) hideCtx();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { hideCtx(); closeAll(); }
+  });
+  window.addEventListener("blur", hideCtx);
+  tbody.addEventListener("scroll", hideCtx);
+
+  /* ======================= 动作 ======================= */
+  async function doStop(ids) {
+    if (!ids.length) { toast("请先选择要停止的任务", true); return; }
+    try {
+      const r = await api("/api/tasks/stop", { ids: ids });
+      if (r.stopped) toast("已停止 " + r.stopped + " 个任务");
+      else toast("这些任务当前不在下载中", true);
+      refresh();
+    } catch (e) { toast(e.message, true); }
+  }
+  async function doResume(ids) {
+    if (!ids.length) { toast("请先选择要继续的任务", true); return; }
+    try {
+      const r = await api("/api/tasks/resume", { ids: ids });
+      if (r.resumed) toast("已继续 " + r.resumed + " 个任务");
+      else toast("这些任务无法继续（未停止或已完成）", true);
+      refresh();
+    } catch (e) { toast(e.message, true); }
+  }
+  async function doStopAll() {
+    try {
+      const r = await api("/api/tasks/stop_all", {});
+      if (r.stopped) toast("已停止全部 " + r.stopped + " 个任务");
+      else toast("没有正在下载的任务", true);
+      refresh();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  function openFile(t) {
+    if (!t) return;
+    if (!isDone(t)) { toast("任务尚未下载完成", true); return; }
+    window.open("/api/file/" + t.id, "_blank");
+  }
+  function openFolder(t) {
+    if (!t) return;
+    const dir = t.path ? t.path.replace(/[\\/][^\\/]*$/, "") : t.dir;
+    showBrowse(dir, null);
+  }
+  function onDblClick(id) {
+    const t = S.tasks.find((x) => x.id === id);
+    if (!t) return;
+    if (isDone(t)) openFile(t); else openFolder(t);
+  }
+
+  /* 删除 */
+  function askDelete(ids, allCompleted) {
+    S.delIds = ids;
+    S.delAll = !!allCompleted;
+    $("delText").textContent = allCompleted
+      ? "确定删除全部已完成任务？"
+      : "确定删除选中的 " + ids.length + " 个任务？";
+    $("delFiles").checked = true;
+    openMask("mDelete");
+  }
+  $("btnDelOk").addEventListener("click", async () => {
+    const remove = $("delFiles").checked;
+    closeMask("mDelete");
+    try {
+      if (S.delAll) {
+        const r = await api("/api/tasks/delete_completed", { remove_files: remove });
+        toast("已删除 " + r.deleted + " 个已完成任务");
+        S.sel.clear();
+      } else {
+        const r = await api("/api/tasks/delete", { ids: S.delIds, remove_files: remove });
+        toast("已删除 " + r.deleted + " 个任务");
+        for (const id of S.delIds) S.sel.delete(id);
+      }
+      refresh();
+    } catch (e) { toast(e.message, true); }
+  });
+
+  /* 重命名 */
+  let renameId = null;
+  function askRename(t) {
+    if (!t) return;
+    renameId = t.id;
+    $("renameBox").value = t.name || "";
+    openMask("mRename");
+    setTimeout(() => {
+      const b = $("renameBox");
+      b.focus();
+      const dot = b.value.lastIndexOf(".");
+      b.setSelectionRange(0, dot > 0 ? dot : b.value.length);
+    }, 30);
+  }
+  $("btnRenameOk").addEventListener("click", async () => {
+    const v = $("renameBox").value.trim();
+    if (!v) { toast("文件名不能为空", true); return; }
+    closeMask("mRename");
+    try {
+      await api("/api/tasks/rename", { id: renameId, name: v });
+      toast("已重命名");
+      refresh();
+    } catch (e) { toast(e.message, true); }
+  });
+  $("renameBox").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("btnRenameOk").click();
+  });
+
+  /* 移动 */
+  async function askMove(ids) {
+    if (!ids.length) return;
+    const t = S.tasks.find((x) => x.id === ids[0]);
+    const start = t ? (t.path.replace(/[\\/][^\\/]*$/, "")) : "";
+    showBrowse(start, (p) => doMove(ids, p));
+  }
+  async function doMove(ids, dir) {
+    if (!dir) { toast("请选择目标目录", true); return; }
+    try {
+      const r = await api("/api/tasks/move", { ids: ids, dir: dir });
+      toast("已移动 " + r.moved + " 个任务到 " + dir);
+      refresh();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  /* ======================= 选项 ======================= */
+  function addRuleRow(pattern, segments) {
+    const row = document.createElement("div");
+    row.className = "rule-row";
+    row.innerHTML =
+      '<input class="inp rp" spellcheck="false" placeholder="example.com 或 *.cdn.com" />' +
+      '<input class="inp rs" type="number" min="1" max="64" step="1" />' +
+      '<button class="del" title="删除该规则">✕</button>';
+    row.querySelector(".rp").value = pattern || "";
+    row.querySelector(".rs").value = segments || 8;
+    row.querySelector(".del").addEventListener("click", () => { row.remove(); syncRuleEmpty(); });
+    $("ruleList").appendChild(row);
+    syncRuleEmpty();
+  }
+  function syncRuleEmpty() {
+    $("ruleEmpty").style.display = $("ruleList").children.length ? "none" : "block";
+  }
+
+  async function openOptions() {
+    try {
+      const o = await api("/api/options");
+      $("optSeg").value = o.default_segments;
+      $("optActive").value = o.max_active;
+      $("optUA").value = o.user_agent || "";
+      $("ruleList").textContent = "";
+      for (const r of o.site_rules) addRuleRow(r.pattern, r.segments);
+      syncRuleEmpty();
+      openMask("mOpt");
+    } catch (e) { toast(e.message, true); }
+  }
+
+  $("ruleAdd").addEventListener("click", () => addRuleRow("", 8));
+  $("optSave").addEventListener("click", async () => {
+    const ds = parseInt($("optSeg").value, 10);
+    if (!(ds >= 1 && ds <= 64)) { toast("默认分片数需在 1–64 之间", true); return; }
+    const ma = parseInt($("optActive").value, 10);
+    if (!(ma >= 1 && ma <= 32)) { toast("同时下载任务数需在 1–32 之间", true); return; }
+    const rules = [];
+    for (const row of $("ruleList").children) {
+      const p = row.querySelector(".rp").value.trim();
+      const sv = row.querySelector(".rs").value.trim();
+      if (!p) continue;
+      const s = parseInt(sv, 10);
+      if (!(s >= 1 && s <= 64)) { toast("站点 " + p + " 的分片数需在 1–64 之间", true); return; }
+      rules.push({ pattern: p, segments: s });
+    }
+    try {
+      await api("/api/options", { default_segments: ds, site_rules: rules, max_active: ma, user_agent: $("optUA").value.trim() });
+      closeMask("mOpt");
+      toast("选项已保存");
+    } catch (e) { toast(e.message, true); }
+  });
+  $("tbOptions").addEventListener("click", openOptions);
+
+  /* ======================= 登录状态 ======================= */
+  $("tbLogout").addEventListener("click", async () => {
+    try { await api("/api/logout", {}); } catch (e) { /* 忽略 */ }
+    location.reload();
+  });
+  api("/api/whoami").then((d) => {
+    if (!d.auth) { $("tbLogout").style.display = "none"; return; }
+    if (d.user) $("userName").textContent = d.user + " · 退出";
+  }).catch(() => {});
+
+  /* ======================= 目录浏览 ======================= */
+  async function showBrowse(path, pickCb) {
+    S.bwPickCb = pickCb || null;
+    $("bwTitle").textContent = pickCb ? "选择目标目录" : "浏览文件夹";
+    $("bwFoot").style.display = pickCb ? "flex" : "none";
+    openMask("mBrowse");
+    await loadDir(path || "");
+  }
+  async function loadDir(path) {
+    try {
+      const d = await api("/api/ls?path=" + encodeURIComponent(path || ""));
+      S.bwPath = d.path;
+      $("bwPath").value = d.path;
+      const box = $("bwList");
+      box.textContent = "";
+      if (!d.dirs.length && !d.files.length) {
+        const e = document.createElement("div");
+        e.className = "bw-item";
+        e.textContent = "（这里没有文件或子目录，可用 ↑ 返回上一级）";
+        box.appendChild(e);
+        return;
+      }
+      for (const it of d.dirs) {
+        const el = document.createElement("div");
+        el.className = "bw-item";
+        el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 6.4c0-.9.7-1.6 1.6-1.6h4.3l1.9 2.1h8.6c.9 0 1.6.7 1.6 1.6v9.5c0 .9-.7 1.6-1.6 1.6H4.6c-.9 0-1.6-.7-1.6-1.6z" fill="#ffd979" stroke="#d9a72c" stroke-width="1.1" stroke-linejoin="round"/></svg><span class="nm"></span>';
+        el.querySelector(".nm").textContent = it.name;
+        el.addEventListener("dblclick", () => loadDir(it.path));
+        el.addEventListener("click", () => { $("bwPath").value = it.path; });
+        box.appendChild(el);
+      }
+      for (const it of d.files) {
+        const el = document.createElement("div");
+        el.className = "bw-item";
+        el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 2.2h8.4L19 7.8v14H5z" fill="#fff" stroke="#8a98a6" stroke-width="1.4" stroke-linejoin="round"/><path d="M13.2 2.2v5.8H19" fill="none" stroke="#8a98a6" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="nm"></span><span class="sz"></span>';
+        el.querySelector(".nm").textContent = it.name;
+        el.querySelector(".sz").textContent = fmtSize(it.size);
+        el.addEventListener("dblclick", () => {
+          window.open("/api/raw?path=" + encodeURIComponent(it.path), "_blank");
+        });
+        box.appendChild(el);
+      }
+    } catch (e) { toast(e.message, true); }
+  }
+  $("bwGo").addEventListener("click", () => loadDir($("bwPath").value.trim()));
+  $("bwPath").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") loadDir($("bwPath").value.trim());
+  });
+  $("bwUp").addEventListener("click", () => {
+    const p = $("bwPath").value.trim().replace(/[\\/]+$/, "");
+    const up = p.replace(/[\\/][^\\/]*$/, "");
+    if (up && up !== p) loadDir(up);
+  });
+  $("bwPick").addEventListener("click", () => {
+    const p = $("bwPath").value.trim();
+    const cb = S.bwPickCb;
+    closeMask("mBrowse");
+    if (cb) cb(p);
+  });
+
+  /* ======================= 弹窗控制 ======================= */
+  function openMask(id) { $(id).classList.add("show"); }
+  function closeMask(id) { $(id).classList.remove("show"); }
+  function closeAll() {
+    for (const id of ["mNew", "mRename", "mDelete", "mBrowse", "mOpt"]) closeMask(id);
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-close]");
+    if (t) closeMask(t.dataset.close);
+  });
+  for (const m of document.querySelectorAll(".mask")) {
+    m.addEventListener("mousedown", (e) => { if (e.target === m) closeMask(m.id); });
+  }
+
+  /* ======================= 新建任务 ======================= */
+  $("tbNew").addEventListener("click", () => {
+    $("urlBox").value = "";
+    $("dirBox").value = "";
+    openMask("mNew");
+    setTimeout(() => $("urlBox").focus(), 30);
+    // 回填该账户上次用的目录
+    api("/api/config").then((c) => {
+      if (!$("dirBox").value && c.last_dir) $("dirBox").value = c.last_dir;
+    }).catch(() => {});
+    api("/api/options").then((o) => {
+      $("newHint").textContent = "支持 HTTP / HTTPS，单任务默认 " + o.default_segments +
+        " 线程分片下载；服务器不支持断点续传时自动改为单线程。";
+    }).catch(() => {});
+  });
+  $("btnStart").addEventListener("click", async () => {
+    const raw = $("urlBox").value;
+    const urls = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (!urls.length) { toast("请输入至少一个下载链接", true); return; }
+    const dir = $("dirBox").value.trim();
+    closeMask("mNew");
+    try {
+      const r = await api("/api/tasks", { urls: urls, dir: dir });
+      toast("已添加 " + r.added + " 个任务");
+      refresh();
+    } catch (e) { toast(e.message, true); }
+  });
+  $("urlBox").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("btnStart").click();
+  });
+  $("dirPick").addEventListener("click", () => {
+    showBrowse($("dirBox").value.trim(), (p) => { $("dirBox").value = p || ""; });
+  });
+  $("dirBox").addEventListener("click", () => $("dirPick").click());
+
+  /* ======================= 工具栏绑定 ======================= */
+  $("tbResume").addEventListener("click", () => {
+    const sel = selTasks();
+    if (!sel.length) { toast("请先选择要继续的任务", true); return; }
+    const ids = sel.filter(canResume).map((t) => t.id);
+    if (!ids.length) { toast("选中的任务不需要继续（未停止或已完成）", true); return; }
+    doResume(ids);
+  });
+  $("tbStop").addEventListener("click", () => {
+    const sel = selTasks();
+    if (!sel.length) { toast("请先选择要停止的任务", true); return; }
+    const ids = sel.filter(canStop).map((t) => t.id);
+    if (!ids.length) { toast("选中的任务不在下载中（已停止或已完成）", true); return; }
+    doStop(ids);
+  });
+  $("tbStopAll").addEventListener("click", doStopAll);
+  $("tbDel").addEventListener("click", () => {
+    const ids = [...S.sel];
+    if (!ids.length) return;
+    askDelete(ids, false);
+  });
+  $("tbDelAll").addEventListener("click", () => askDelete([], true));
+
+  /* ======================= 轮询 ======================= */
+  let busy = false;
+  async function refresh() {
+    if (busy) return;
+    busy = true;
+    try {
+      const list = await api("/api/tasks");
+      S.tasks = list;
+      const alive = new Set(list.map((t) => t.id));
+      for (const id of [...S.sel]) if (!alive.has(id)) S.sel.delete(id);
+      render();
+    } catch (e) {
+      /* 网络异常时静默，下一轮重试 */
+    } finally {
+      busy = false;
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 1000);
+})();
+</script>
+</body>
+</html>
