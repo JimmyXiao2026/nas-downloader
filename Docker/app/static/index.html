@@ -1310,6 +1310,7 @@
   }
 
   function openPlugins() {
+    closeMask("mOpt");
     renderPluginList();
     showPluginList();
     openMask("mPlug");
@@ -1428,7 +1429,7 @@
   function openMask(id) { $(id).classList.add("show"); }
   function closeMask(id) { $(id).classList.remove("show"); }
   function closeAll() {
-    for (const id of ["mNew", "mRename", "mDelete", "mBrowse", "mOpt"]) closeMask(id);
+    for (const id of ["mNew", "mRename", "mDelete", "mBrowse", "mOpt", "mPlug"]) closeMask(id);
   }
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-close]");
