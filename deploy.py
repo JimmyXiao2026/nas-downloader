@@ -66,8 +66,22 @@ FILES = [
     "app/main.py",
     "app/auth.py",
     "app/downloader.py",
+    "app/pluginhost.py",
     "app/static/index.html",
 ]
+
+
+def plugin_files():
+    """app/plugins 下一层一个插件目录，递归收集（插件可能带子资源）"""
+    root = os.path.join(BUILD_CONTEXT, "app", "plugins")
+    out = []
+    for dirpath, _dirs, files in os.walk(root):
+        for fn in sorted(files):
+            if "__pycache__" in dirpath:
+                continue
+            out.append(os.path.relpath(os.path.join(dirpath, fn), BUILD_CONTEXT)
+                       .replace(os.sep, "/"))
+    return sorted(out)
 
 # =========================================================================== #
 # 输出
@@ -287,6 +301,11 @@ class SSH:
         return sorted(dirs, key=lambda s: s.lower())
 
     def put_file(self, local, remote):
+        # 远端是 Linux，路径必须用 /，绝不能带 Windows 的 \
+        remote = remote.replace("\\", "/")
+        if "\\" in remote or not remote.startswith("/"):
+            raise DeployError("远端路径不合法：%s" % remote,
+                              "部署目标是 Linux，路径必须形如 /volume1/xxx")
         with open(local, "rb") as f:
             data = f.read()
         b64 = base64.b64encode(data).decode()
@@ -300,7 +319,7 @@ class SSH:
                 raise DeployError("上传 %s 失败（写入临时文件）" % os.path.basename(remote),
                                   (err or "").strip()[:200])
         cmd = ("mkdir -p %s && base64 -d %s > %s && rm -f %s"
-               % (shlex.quote(os.path.dirname(remote)), tmp,
+               % (shlex.quote(posixpath.dirname(remote)), tmp,
                   shlex.quote(remote), tmp))
         rc, out, err = self.run_sudo(cmd)
         if rc != 0:
@@ -408,7 +427,8 @@ def build_and_deploy(ssh, deploy_dir, download_dir, port, base_image):
     docker = ssh.docker
 
     step("上传程序文件")
-    for rel in FILES:
+    files = list(FILES) + plugin_files()
+    for rel in files:
         local = os.path.join(BUILD_CONTEXT, rel.replace("/", os.sep))
         if not os.path.exists(local):
             raise DeployError("本地缺少文件：%s" % rel,
@@ -416,7 +436,7 @@ def build_and_deploy(ssh, deploy_dir, download_dir, port, base_image):
         remote = posixpath.join(deploy_dir, rel)
         ssh.put_file(local, remote)
         say("  %s→ %s%s" % (DIM, rel, RESET))
-    ok("已上传 %d 个文件到 %s" % (len(FILES), deploy_dir))
+    ok("已上传 %d 个文件到 %s" % (len(files), deploy_dir))
 
     step("创建数据目录")
     rc, out, err = ssh.run_sudo(
@@ -574,7 +594,8 @@ def main():
         ok("Docker %s（%s）" % (ver, ssh.docker))
 
         if fixed_dir:
-            deploy_root = fixed_dir
+            # 用户可能从 Windows 习惯敲 \ 或者带反斜杠，这里统一成 Linux 的 /
+            deploy_root = fixed_dir.replace("\\", "/").rstrip("/") or "/"
             ok("部署位置：%s" % deploy_root)
         else:
             step("选择部署位置")

@@ -123,6 +123,14 @@ class Task:
         self.created = row["created_at"]
         self.finished = row["finished_at"]
         self.owner = (row["owner"] if "owner" in row.keys() else "") or ""
+        # 插件
+        self.via = (row["via"] if "via" in row.keys() else "") or ""
+        self.extra = {}
+        try:
+            if "headers" in row.keys() and row["headers"]:
+                self.extra = json.loads(row["headers"]) or {}
+        except Exception:                       # noqa: BLE001
+            self.extra = {}
         # 运行时
         self.speed = 0.0
         self.segs = []
@@ -224,10 +232,13 @@ class Engine:
                     finished_at REAL,
                     owner       TEXT DEFAULT ''
                 )""")
-            # 老库补 owner 列
+            # 老库补列
             cols = [r[1] for r in self.db.execute("PRAGMA table_info(tasks)").fetchall()]
-            if "owner" not in cols:
-                self.db.execute("ALTER TABLE tasks ADD COLUMN owner TEXT DEFAULT ''")
+            for col, ddl in (("owner", "TEXT DEFAULT ''"),
+                             ("headers", "TEXT DEFAULT ''"),     # 插件附加的请求头(JSON)
+                             ("via", "TEXT DEFAULT ''")):        # 命中的插件 id，逗号分隔
+                if col not in cols:
+                    self.db.execute("ALTER TABLE tasks ADD COLUMN %s %s" % (col, ddl))
             self.db.execute("CREATE TABLE IF NOT EXISTS settings ("
                             "k TEXT PRIMARY KEY, v TEXT)")
             self.db.execute("""
@@ -405,7 +416,8 @@ class Engine:
         return out
 
     # ---------------- 新建 ----------------
-    def add_tasks(self, urls, folder=None, owner=""):
+    def add_tasks(self, urls, folder=None, owner="", resolver=None):
+        """resolver(url) -> (新url, [插件id], headers)，用来让插件改写链接"""
         folder = os.path.abspath(folder) if folder else self.download_dir
         os.makedirs(folder, exist_ok=True)
         ids = []
@@ -417,15 +429,26 @@ class Engine:
                 u = "http://" + u
             if not re.match(r"^https?://", u, re.I):
                 continue
+            via, extra = "", {}
+            if resolver:
+                try:
+                    nu, used, hdr = resolver(u)
+                    if nu:
+                        u = nu
+                    via = ",".join(used or [])
+                    extra = hdr or {}
+                except Exception:               # noqa: BLE001
+                    pass
             name = guess_name(u)
             nseg = self.segments_for_url(u)
             with self.dblock:
                 cur = self.db.execute(
                     "INSERT INTO tasks(url,name,dir,path,total,downloaded,status,"
-                    "error,segments,created_at,finished_at,owner) "
-                    "VALUES(?,?,?,?,0,0,'queued','',?,?,NULL,?)",
+                    "error,segments,created_at,finished_at,owner,headers,via) "
+                    "VALUES(?,?,?,?,0,0,'queued','',?,?,NULL,?,?,?)",
                     (u, name, folder, os.path.join(folder, name),
-                     nseg, time.time(), owner or ""))
+                     nseg, time.time(), owner or "",
+                     json.dumps(extra, ensure_ascii=False) if extra else "", via))
                 self.db.commit()
                 tid = cur.lastrowid
             ids.append(tid)
@@ -507,6 +530,24 @@ class Engine:
                          error=(t.error or "")[:500])
 
     # ---------------- 准备：探测大小、分片 ----------------
+    # ---------------- 插件请求头 ----------------
+    def _ua_chain(self, t):
+        """插件指定了 UA 就用它，否则走全局 UA 回退链"""
+        extra = t.extra or {}
+        for k in ("User-Agent", "user-agent"):
+            if extra.get(k):
+                return [str(extra[k])]
+        return ua_for(t.url, self._read_str("user_agent", ""))
+
+    @staticmethod
+    def _headers_for(t, ua):
+        h = {"User-Agent": ua, "Accept-Encoding": "identity"}
+        for k, v in (t.extra or {}).items():
+            if k.lower() in ("user-agent", "accept-encoding"):
+                continue
+            h[k] = v
+        return h
+
     def _prepare(self, t):
         part = t.path + ".part"
         meta_path = part + ".json"
@@ -532,11 +573,11 @@ class Engine:
                 pass
 
         sess = requests.Session()
-        custom = self._read_str("user_agent", "")
+        ua_chain = self._ua_chain(t)
         resp, last_code = None, None
-        for ua in ua_for(t.url, custom):
+        for ua in ua_chain:
             sess = requests.Session()
-            sess.headers.update({"User-Agent": ua, "Accept-Encoding": "identity"})
+            sess.headers.update(self._headers_for(t, ua))
             resp = sess.get(t.url, stream=True, allow_redirects=True,
                             headers={"Range": "bytes=0-0"}, timeout=(20, 40))
             if resp.status_code in (401, 403):
@@ -549,7 +590,7 @@ class Engine:
             break
         if resp is None:
             raise RuntimeError("服务器返回 HTTP %s（已尝试 %d 个 User-Agent）"
-                               % (last_code or 403, len(ua_for(t.url, custom))))
+                               % (last_code or 403, len(ua_chain)))
         try:
             code = resp.status_code
             total, ranges = 0, False
@@ -644,11 +685,10 @@ class Engine:
         """单个分片下载线程"""
         part = t.path + ".part"
         need = seg["end"] - seg["start"] + 1
-        custom = self._read_str("user_agent", "")
-        ua_chain = ua_for(t.url, custom)
+        ua_chain = self._ua_chain(t)
         ua_idx = 0
         sess = requests.Session()
-        sess.headers.update({"User-Agent": ua_chain[0], "Accept-Encoding": "identity"})
+        sess.headers.update(self._headers_for(t, ua_chain[0]))
         f = open(part, "r+b")
         try:
             attempt = 0
@@ -711,11 +751,10 @@ class Engine:
         part = t.path + ".part"
         start = os.path.getsize(part) if os.path.exists(part) else 0
         headers = {"Range": "bytes=%d-" % start} if start else {}
-        custom = self._read_str("user_agent", "")
         r, sess, last_code = None, None, None
-        for ua in ua_for(t.url, custom):
+        for ua in self._ua_chain(t):
             sess = requests.Session()
-            sess.headers.update({"User-Agent": ua, "Accept-Encoding": "identity"})
+            sess.headers.update(self._headers_for(t, ua))
             r = sess.get(t.url, stream=True, headers=headers, timeout=(20, 60))
             if r.status_code in (401, 403):
                 last_code = r.status_code

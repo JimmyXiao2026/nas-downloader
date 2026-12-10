@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 import auth
 from downloader import Engine
+from pluginhost import PluginManager
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.getenv("DATA_DIR", os.path.join(BASE, "data"))
@@ -18,6 +19,7 @@ SEGMENTS = int(os.getenv("SEGMENTS", "32"))
 PORT = int(os.getenv("PORT", "6800"))
 
 engine = Engine(DATA_DIR, DOWNLOAD_DIR, MAX_ACTIVE, SEGMENTS)
+plugins = PluginManager(os.path.join(BASE, "plugins"), DATA_DIR)
 sessions = auth.Sessions(DATA_DIR)
 
 app = FastAPI(title="NAS Downloader", docs_url=None, redoc_url=None)
@@ -151,6 +153,51 @@ def list_tasks(request: Request):
     return engine.list_tasks(me(request))
 
 
+# --------------------------------------------------------------------------- #
+# 插件
+# --------------------------------------------------------------------------- #
+@app.get("/api/plugins")
+def get_plugins():
+    return {"items": plugins.public(),
+            "theme": plugins.theme_css(),
+            "buttons": plugins.toolbar_buttons()}
+
+
+@app.post("/api/plugins/{pid}")
+def save_plugin(pid: str, payload: dict = Body(...)):
+    if pid not in plugins.plugins:
+        raise HTTPException(404, "找不到插件 %s" % pid)
+    plugins.save(pid, payload)
+    return {"ok": True, "items": plugins.public(),
+            "theme": plugins.theme_css(),
+            "buttons": plugins.toolbar_buttons()}
+
+
+@app.post("/api/plugins/{pid}/action")
+def plugin_action(pid: str, payload: dict = Body(default={})):
+    r = plugins.action(pid, payload.get("action") or "", payload.get("params") or {})
+    if not r.get("ok"):
+        return r
+    r["items"] = plugins.public()
+    return r
+
+
+@app.post("/api/plugin-preview")
+def plugin_preview(payload: dict = Body(...)):
+    """预览一批链接会被改写成什么样（新建任务对话框用）"""
+    urls = payload.get("urls") or []
+    if isinstance(urls, str):
+        urls = urls.replace("\r", "\n").split("\n")
+    out = []
+    for raw in urls[:200]:
+        u = (raw or "").strip()
+        if not u:
+            continue
+        nu, used, _h = plugins.apply_url(u)
+        out.append({"from": u, "to": nu, "plugins": used})
+    return {"items": out}
+
+
 @app.post("/api/tasks")
 def add_tasks(request: Request, payload: dict = Body(...)):
     u = me(request)
@@ -160,7 +207,7 @@ def add_tasks(request: Request, payload: dict = Body(...)):
     folder = (payload.get("dir") or "").strip() or None
     if folder:
         folder = os.path.abspath(os.path.expanduser(folder))
-    ids = engine.add_tasks(urls, folder, u)
+    ids = engine.add_tasks(urls, folder, u, resolver=plugins.apply_url)
     if not ids:
         raise HTTPException(400, "没有有效的下载链接")
     if folder:

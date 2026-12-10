@@ -246,12 +246,60 @@ sudo sh dsm-shortcut.sh http://<NAS_IP>:<端口>/
 - 弹窗自动占满宽度，输入框字号 16px，避免 iOS 聚焦时把页面放大。
 - 触屏上不启用框选，也不会触发浏览器的长按选择文字。
 
+## 插件
+
+插件放在 `Docker/app/plugins/<插件 id>/`，一个文件夹一个插件，容器启动时自动扫描。安装插件 = 把文件夹丢进去重启容器；卸载 = 删掉文件夹（设置文件会留在 `data/plugins/<插件 id>/` 里，一并删掉才算彻底清干净）。
+
+**每个插件的数据分开存**，互不影响：
+
+- `data/plugins/<插件 id>/state.json` —— 开关状态、生效链接规则
+- `data/plugins/<插件 id>/settings.json` —— 这个插件自己的设置项
+
+**三种生效方式**：
+
+- **全局**（`"scope": "global"`）—— 主题、工具栏按钮这类，装了就生效，比如换配色。
+- **按链接**（`"scope": "url"`）—— 只对命中的下载链接生效，用通配符写，`*` 可以跨 `/`。规则是**逐行独立匹配**的：`pan.quark.cn/*` 只改命中这一行的链接，同一批里的其他链接照旧走直连。命中之后还可以顺带给请求加上 Cookie、UA、Referer。
+- 两种可以共存，一个插件只管自己声明的那部分。
+
+**插件能干什么**：改主题（往页面注入 CSS）、加工具栏按钮（点了回调后端）、把下载地址改写成别的地址（比如加镜像前缀）、给请求注入自定义请求头、用 curl 语义带 Cookie/UA 拉需要登录的文件。
+
+**目录结构**：
+
+```
+Docker/app/plugins/github-accelerate/
+├── plugin.json   # 元信息：id / 名称 / 版本 / scope / match / settings / buttons
+└── plugin.py     # 钩子实现
+```
+
+`plugin.json` 的 `settings` 决定选项弹窗里怎么渲染这个插件的设置项，类型支持 `text`、`textarea`、`bool`、`number`、`select`，每项都有 `key`、`label`、`default`、`hint`。
+
+`plugin.py` 里可以实现的钩子（都是可选，不实现就跳过）：
+
+| 钩子 | 作用 |
+| --- | --- |
+| `transform_url(url, settings, ctx)` | 改写下载链接，返回新链接；返回原样表示不改 |
+| `headers(settings, ctx)` | 返回要附加的请求头字典，如 `{"Cookie": "...", "User-Agent": "..."}` |
+| `theme(settings)` | 返回一段 CSS，全局插件用 |
+| `on_button(action, settings, params)` | 工具栏按钮点击后的回调，返回 `{"ok": True, "message": "..."}` |
+
+### 自带插件：GitHub 加速下载
+
+把 GitHub 的文件下载链接自动拼上加速前缀，默认 `https://fastgit.cc/`，可在选项里换成别的加速站。
+
+- 只处理**真正的文件**：release 附件、`archive`、`raw`、`suites`、`raw.githubusercontent.com`、`codeload.github.com`、`objects.githubusercontent.com`、`gist.githubusercontent.com`。仓库主页、`blob` 页面、issue 这些不动，避免把网页当文件下下来。
+- 默认生成 `https://fastgit.cc/https://github.com/...`（前缀后保留 `https://`），关掉开关则生成 `https://fastgit.cc/github.com/...`，按加速站的要求选。
+- 已带前缀的链接不会重复拼接。
+- 设置里可以填额外站点通配符、单独的 UA、Cookie、Referer，方便下私有仓库的 release。
+
+任务行文件名前面会出现一个蓝色的插件标记，表示这条链接被插件改写过，鼠标停上去能看到是哪个插件。
+
 ## 已知限制
 
 - 只支持 HTTP / HTTPS，不支持 FTP、BT、磁力链、需要登录鉴权的站点
 - 不做合并/校验：分片直接写入同一个 `.part` 文件，服务器返回的文件本身就是完整的
 - 单任务的分片数在任务创建时确定，之后不会自动调整
-- 未做限速、代理、UA 自定义等进阶选项
+- 未做限速、代理、断点续传之外的进阶选项（UA 与站点分片已在选项里）
+- 插件只能改写地址、加请求头、注入 CSS、加按钮，不能改下载引擎本身的调度逻辑
 
 ## 本地调试
 

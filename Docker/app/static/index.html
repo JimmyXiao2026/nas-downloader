@@ -29,6 +29,7 @@
     font-family: inherit; white-space: nowrap;
   }
   .tb svg { width: 25px; height: 25px; display: block; }
+  .tb .pico { display: flex; align-items: center; justify-content: center; }
   .tb:hover:not(:disabled) { background: #dfeeff; border-color: #a9cdf5; }
   .tb:active:not(:disabled) { background: #c9e0fb; }
   .tb:disabled { opacity: .35; cursor: default; }
@@ -63,7 +64,14 @@
   .row.selected:hover { background: #c2daf8; }
   .row.done .c-state { color: #2f8f3f; }
   .row.err .c-state { color: #c0392b; }
-  .row .c-name { text-overflow: ellipsis; }
+  .row .c-name { text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+  .row .c-name .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .c-name .via:empty { display: none; }
+  .row .c-name .via {
+    flex: 0 0 auto; font-style: normal; font-size: 10.5px; line-height: 15px;
+    color: #2d6fd4; background: #e6f0ff; border: 1px solid #cbdcfa;
+    border-radius: 4px; padding: 0 4px;
+  }
   .row .c-icon svg { width: 18px; height: 18px; display: block; }
   .row .c-size, .row .c-speed, .row .c-eta, .row .c-time { color: #5a636c; font-size: 12px; }
   .row .c-conn { color: #3f7d3a; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -134,6 +142,7 @@
     .thead > div:nth-child(9) { display: none; }
     .row { height: 42px; font-size: 13px; }
     .row .c-size, .row .c-conn, .row .c-eta, .row .c-state, .row .c-time { display: none; }
+    .row .c-name .via { display: none; }
     .row .c-speed { font-size: 11.5px; }
     .pbar { height: 17px; }
 
@@ -235,6 +244,42 @@
   #ruleList:empty + .nodata { display: block; }
   .nodata { display: none; font-size: 12px; color: #9aa4ae; padding: 2px 2px 8px; }
 
+  /* ---------- 插件面板 ---------- */
+  .plug-sec { border-top: 1px solid #e7ecf1; padding-top: 14px; }
+  .plug {
+    border: 1px solid #dfe5eb; border-radius: 6px; padding: 10px 12px;
+    margin-bottom: 10px; background: #fbfcfd;
+  }
+  .plug.off { background: #f5f6f7; }
+  .plug-head { display: flex; align-items: center; gap: 8px; }
+  .plug-head b { font-size: 13px; color: #26313c; font-weight: 600; }
+  .plug-head .ver { font-size: 11px; color: #97a1ab; }
+  .plug-head .scope {
+    margin-left: auto; font-size: 11px; color: #5b6b7b;
+    background: #eaeff4; border-radius: 3px; padding: 1px 6px;
+  }
+  .plug-desc { font-size: 12px; color: #7d8790; margin: 5px 0 10px; line-height: 1.5; }
+  .plug.off .plug-body { display: none; }
+  .plug .fld { margin-bottom: 10px; }
+  .plug .fld > label { font-size: 12px; }
+  .plug textarea.inp { height: 108px; }
+  .plug input.inp { height: 30px; font-size: 13px; }
+  .plug select.inp { height: 30px; font-size: 13px; border: 1px solid #ccd4dc; border-radius: 4px; padding: 0 6px; background: #fff; width: 100%; }
+  .plug-err { color: #c0392b; font-size: 12px; margin-top: 6px; }
+  .sw { display: inline-flex; align-items: center; cursor: pointer; }
+  .sw input { display: none; }
+  .sw span {
+    width: 34px; height: 18px; border-radius: 9px; background: #cfd6dc; position: relative;
+    transition: background .15s; flex: 0 0 auto;
+  }
+  .sw span::after {
+    content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px;
+    border-radius: 50%; background: #fff; transition: transform .15s;
+    box-shadow: 0 1px 2px rgba(0,0,0,.2);
+  }
+  .sw input:checked + span { background: #4a90e2; }
+  .sw input:checked + span::after { transform: translateX(16px); }
+
   /* ---------- 提示 ---------- */
   #toast {
     position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%);
@@ -284,6 +329,7 @@
       <svg viewBox="0 0 24 24"><path d="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z" fill="#5f6f7d"/></svg>
       <span>选项</span>
     </button>
+    <div id="tbPlugins" style="display:flex"></div>
     <div class="tsep" style="margin-left:auto"></div>
     <button class="tb" id="tbLogout" title="退出登录">
       <svg viewBox="0 0 24 24"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.59L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z" fill="#5f6f7d"/></svg>
@@ -385,6 +431,14 @@
         <div class="nodata" id="ruleEmpty">暂无站点规则，全部使用默认分片数。</div>
         <button class="btn" id="ruleAdd" style="margin-top:4px">+ 添加站点</button>
       </div>
+      <div class="fld plug-sec">
+        <label>插件</label>
+        <div class="hint" style="margin:0 0 10px">
+          插件可以改主题、加工具栏按钮、改写下载地址。每个插件的设置单独保存在自己的目录里。
+        </div>
+        <div id="plugList"></div>
+        <div class="nodata" id="plugEmpty" style="display:block">还没有安装插件。</div>
+      </div>
     </div>
     <div class="dlg-foot">
       <button class="btn primary" id="optSave">保存</button>
@@ -433,7 +487,13 @@
     delAll: false,
     bwPath: "",
     bwPickCb: null,
+    plugins: [],
   };
+
+  function plugName(pid) {
+    const p = S.plugins.find((x) => x.id === pid);
+    return p ? p.name : pid;
+  }
 
   async function api(path, body) {
     const opt = body === undefined ? {} : {
@@ -519,7 +579,7 @@
     el.dataset.id = t.id;
     el.innerHTML =
       '<div class="c-icon"></div>' +
-      '<div class="c-name"></div>' +
+      '<div class="c-name"><i class="via"></i><span class="nm"></span></div>' +
       '<div class="c-size"></div>' +
       '<div class="c-prog"><div class="pbar"><i></i><b></b></div></div>' +
       '<div class="c-speed"></div>' +
@@ -572,9 +632,13 @@
     if (!el) return;
     const pct = t.total > 0 ? Math.min(100, (t.downloaded / t.total) * 100) : 0;
     el.querySelector(".c-icon").innerHTML = fileIcon(t.name || t.url);
-    const nm = el.querySelector(".c-name");
+    const nm = el.querySelector(".c-name .nm");
     nm.textContent = t.name || t.url;
     nm.title = t.url;
+    const via = el.querySelector(".c-name .via");
+    const names = (t.via || "").split(",").filter(Boolean).map(plugName).join(" / ");
+    via.textContent = names;
+    via.title = names ? "下载地址由插件「" + names + "」改写" : "";
     el.querySelector(".c-size").textContent = t.total > 0 ? fmtSize(t.total) : fmtSize(t.downloaded);
     el.querySelector(".pbar i").style.width = pct.toFixed(1) + "%";
     el.querySelector(".pbar b").textContent = t.total > 0 ? pct.toFixed(0) + "%" : "";
@@ -927,6 +991,7 @@
       $("ruleList").textContent = "";
       for (const r of o.site_rules) addRuleRow(r.pattern, r.segments);
       syncRuleEmpty();
+      renderPluginList();
       openMask("mOpt");
     } catch (e) { toast(e.message, true); }
   }
@@ -948,11 +1013,209 @@
     }
     try {
       await api("/api/options", { default_segments: ds, site_rules: rules, max_active: ma, user_agent: $("optUA").value.trim() });
+      await savePlugins();
       closeMask("mOpt");
       toast("选项已保存");
+      await loadPlugins();
     } catch (e) { toast(e.message, true); }
   });
   $("tbOptions").addEventListener("click", openOptions);
+
+  /* ======================= 插件 ======================= */
+  const PLUG_ICON =
+    '<svg viewBox="0 0 24 24"><path d="M8.4 3.2v3.2M15.6 3.2v3.2" stroke="#5f6f7d" stroke-width="1.6" stroke-linecap="round"/>' +
+    '<path d="M6 6.4h12v4.2a6 6 0 0 1-6 6 6 6 0 0 1-6-6z" fill="#eef3f8" stroke="#5f6f7d" stroke-width="1.4" stroke-linejoin="round"/>' +
+    '<path d="M12 16.6v3.6a1.6 1.6 0 0 0 1.6 1.6h1.2" fill="none" stroke="#5f6f7d" stroke-width="1.4" stroke-linecap="round"/></svg>';
+
+  function applyTheme(css) {
+    let st = $("plugTheme");
+    if (!st) {
+      st = document.createElement("style");
+      st.id = "plugTheme";
+      document.head.appendChild(st);
+    }
+    st.textContent = css || "";
+  }
+
+  function renderPluginButtons(btns) {
+    const box = $("tbPlugins");
+    box.textContent = "";
+    for (const b of btns) {
+      const el = document.createElement("button");
+      el.className = "tb";
+      el.title = b.title || b.label;
+      el.innerHTML = '<span class="pico">' + (b.icon || PLUG_ICON) + "</span><span></span>";
+      el.querySelector("span:last-child").textContent = b.label;
+      el.addEventListener("click", async () => {
+        if (b.confirm && !confirm(b.confirm)) return;
+        try {
+          const r = await api("/api/plugins/" + encodeURIComponent(b.plugin) + "/action",
+                              { action: b.action });
+          if (r.ok === false) { toast(r.error || "插件操作失败", true); return; }
+          if (r.message) toast(r.message);
+          if (r.items) { S.plugins = r.items; renderPluginList(); }
+          refresh();
+        } catch (e) { toast(e.message, true); }
+      });
+      box.appendChild(el);
+    }
+  }
+
+  function pluginField(p, f, val) {
+    const t = f.type || "text";
+    const key = f.key || "";
+    const fld = document.createElement("div");
+    fld.className = "fld";
+
+    if (t === "bool") {
+      const line = document.createElement("label");
+      line.style.cssText = "display:flex;align-items:center;gap:9px;cursor:pointer";
+      const sw = document.createElement("span");
+      sw.className = "sw";
+      sw.innerHTML = '<input type="checkbox"><span></span>';
+      const cb = sw.querySelector("input");
+      cb.checked = !!val;
+      cb.dataset.key = key;
+      const tx = document.createElement("span");
+      tx.style.cssText = "font-size:12.5px;color:#3a444e";
+      tx.textContent = f.label || key;
+      line.append(sw, tx);
+      fld.appendChild(line);
+    } else {
+      const lab = document.createElement("label");
+      lab.textContent = f.label || key;
+      fld.appendChild(lab);
+      let inp;
+      if (t === "textarea") {
+        inp = document.createElement("textarea");
+        inp.className = "inp";
+        inp.rows = 3;
+        inp.style.height = "auto";
+      } else if (t === "select") {
+        inp = document.createElement("select");
+        inp.className = "inp";
+        for (const o of f.options || []) {
+          const op = document.createElement("option");
+          if (typeof o === "string") { op.value = o; op.textContent = o; }
+          else { op.value = o.value; op.textContent = o.label || o.value; }
+          inp.appendChild(op);
+        }
+      } else {
+        inp = document.createElement("input");
+        inp.className = "inp";
+        inp.type = t === "number" ? "number" : "text";
+        if (f.placeholder) inp.placeholder = f.placeholder;
+      }
+      inp.spellcheck = false;
+      inp.dataset.key = key;
+      inp.value = val === null || val === undefined ? "" : String(val);
+      fld.appendChild(inp);
+    }
+    if (f.hint) {
+      const h = document.createElement("div");
+      h.className = "hint";
+      h.textContent = f.hint;
+      fld.appendChild(h);
+    }
+    return fld;
+  }
+
+  function matchField(p) {
+    const fld = document.createElement("div");
+    fld.className = "fld";
+    const lab = document.createElement("label");
+    lab.textContent = "生效链接（每行一条，* 为通配符）";
+    const ta = document.createElement("textarea");
+    ta.className = "inp p-match";
+    ta.rows = 3;
+    ta.style.height = "auto";
+    ta.spellcheck = false;
+    ta.value = (p.match || []).join("\n");
+    const h = document.createElement("div");
+    h.className = "hint";
+    h.textContent = "逐行独立匹配：命中哪一行就只改那一条链接，其他行不受影响，例如 pan.quark.cn/* 。";
+    fld.append(lab, ta, h);
+    return fld;
+  }
+
+  function renderPluginList() {
+    const box = $("plugList");
+    if (!box) return;
+    box.textContent = "";
+    $("plugEmpty").style.display = S.plugins.length ? "none" : "block";
+    for (const p of S.plugins) {
+      const card = document.createElement("div");
+      card.className = "plug" + (p.enabled ? "" : " off");
+      card.dataset.pid = p.id;
+
+      const head = document.createElement("div");
+      head.className = "plug-head";
+      const sw = document.createElement("span");
+      sw.className = "sw";
+      sw.innerHTML = '<input type="checkbox" class="p-en"><span></span>';
+      const en = sw.querySelector(".p-en");
+      en.checked = !!p.enabled;
+      en.addEventListener("change", () => card.classList.toggle("off", !en.checked));
+      const nm = document.createElement("b");
+      nm.textContent = p.name;
+      const ver = document.createElement("span");
+      ver.className = "ver";
+      ver.textContent = "v" + p.version;
+      const sc = document.createElement("span");
+      sc.className = "scope";
+      sc.textContent = p.scope === "global" ? "全局生效" : "按链接生效";
+      head.append(sw, nm, ver, sc);
+      card.appendChild(head);
+
+      const desc = document.createElement("div");
+      desc.className = "plug-desc";
+      desc.textContent = p.description || "";
+      desc.title = p.author ? "作者：" + p.author : "";
+      card.appendChild(desc);
+
+      const body = document.createElement("div");
+      body.className = "plug-body";
+      if (p.scope !== "global") body.appendChild(matchField(p));
+      for (const f of p.schema || []) body.appendChild(pluginField(p, f, (p.values || {})[f.key]));
+      if (p.error) {
+        const e = document.createElement("div");
+        e.className = "plug-err";
+        e.textContent = "加载失败：" + p.error;
+        body.appendChild(e);
+      }
+      card.appendChild(body);
+      box.appendChild(card);
+    }
+  }
+
+  async function savePlugins() {
+    for (const card of $("plugList").children) {
+      const pid = card.dataset.pid;
+      const payload = { enabled: card.querySelector(".p-en").checked, values: {} };
+      const m = card.querySelector(".p-match");
+      if (m) payload.match = m.value.split("\n").map((s) => s.trim()).filter(Boolean);
+      for (const inp of card.querySelectorAll("[data-key]")) {
+        const k = inp.dataset.key;
+        if (!k) continue;
+        if (inp.type === "checkbox") payload.values[k] = inp.checked;
+        else if (inp.type === "number") payload.values[k] = inp.value === "" ? null : Number(inp.value);
+        else payload.values[k] = inp.value;
+      }
+      await api("/api/plugins/" + encodeURIComponent(pid), payload);
+    }
+  }
+
+  async function loadPlugins() {
+    try {
+      const d = await api("/api/plugins");
+      S.plugins = d.items || [];
+      applyTheme(d.theme);
+      renderPluginButtons(d.buttons || []);
+      renderPluginList();
+    } catch (e) {
+      /* 插件不可用时静默降级 */
+    }
+  }
 
   /* ======================= 登录状态 ======================= */
   $("tbLogout").addEventListener("click", async () => {
@@ -1116,6 +1379,7 @@
 
   refresh();
   setInterval(refresh, 1000);
+  loadPlugins();
 })();
 </script>
 </body>
