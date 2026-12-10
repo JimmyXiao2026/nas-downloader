@@ -24,11 +24,27 @@ Docker/                 ← 构建上下文，会进镜像的只有这里
     main.py             HTTP API（FastAPI）
     downloader.py       下载引擎（分片调度 / 续传 / 任务库 / 选项）
     static/index.html   单页界面（IDM 风格工具栏与列表）
+deploy.py               ← 一键发布脚本（本机跑，不进镜像）
+发布.bat                ← 双击启动 deploy.py
+build_release.py        ← 打包成 zip 放到 ../发布/
 README.md               ← 说明文档，不进镜像
-临时文件/               ← 本地调试产物，删了不影响运行
 ```
 
 以后改代码只改 `Docker/app/` 下的文件；临时文件、截图、测试脚本不要放进 `Docker/`，`.dockerignore` 也会拦住常见的临时产物。
+
+## 发版
+
+```bash
+python build_release.py 1.0.1              # 打包到 ../发布/NAS下载器-v1.0.1.zip
+git tag v1.0.1 && git push origin v1.0.1
+gh release create v1.0.1 "../发布/NAS下载器-v1.0.1.zip#NAS下载器-v1.0.1.zip" --title "NAS 下载器 v1.0.1" --notes "改了什么"
+```
+
+产品页在 `gh-pages` 分支，源文件是同级的 `网页/` 目录，更新后覆盖推送即可：
+
+```bash
+gh api repos/JimmyXiao2026/nas-downloader/pages --jq .html_url   # https://03456789.xyz/nas-downloader/
+```
 
 ## 部署（DSM 7）
 
