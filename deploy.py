@@ -72,16 +72,24 @@ FILES = [
 
 
 def plugin_files():
-    """app/plugins 下一层一个插件目录，递归收集（插件可能带子资源）"""
-    root = os.path.join(BUILD_CONTEXT, "app", "plugins")
+    """返回 (本地路径, 远端相对路径) 列表
+
+    仓库里插件和本体是分开的：本体在 Docker/，插件在根目录 plugins/<插件 id>/。
+    部署时插件要落进容器的 app/plugins/<插件 id>/。
+    """
+    root = os.path.join(BASE_DIR, "plugins")
     out = []
-    for dirpath, _dirs, files in os.walk(root):
+    if not os.path.isdir(root):
+        return out
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
         for fn in sorted(files):
-            if "__pycache__" in dirpath:
+            if fn.endswith((".pyc", ".pyo")):
                 continue
-            out.append(os.path.relpath(os.path.join(dirpath, fn), BUILD_CONTEXT)
-                       .replace(os.sep, "/"))
-    return sorted(out)
+            local = os.path.join(dirpath, fn)
+            rel = os.path.relpath(local, root).replace(os.sep, "/")
+            out.append((local, "app/plugins/" + rel))
+    return sorted(out, key=lambda x: x[1])
 
 # =========================================================================== #
 # 输出
@@ -427,8 +435,7 @@ def build_and_deploy(ssh, deploy_dir, download_dir, port, base_image):
     docker = ssh.docker
 
     step("上传程序文件")
-    files = list(FILES) + plugin_files()
-    for rel in files:
+    for rel in FILES:
         local = os.path.join(BUILD_CONTEXT, rel.replace("/", os.sep))
         if not os.path.exists(local):
             raise DeployError("本地缺少文件：%s" % rel,
@@ -436,7 +443,21 @@ def build_and_deploy(ssh, deploy_dir, download_dir, port, base_image):
         remote = posixpath.join(deploy_dir, rel)
         ssh.put_file(local, remote)
         say("  %s→ %s%s" % (DIM, rel, RESET))
-    ok("已上传 %d 个文件到 %s" % (len(files), deploy_dir))
+
+    plugs = plugin_files()
+    if plugs:
+        # 插件目录完全由仓库管理：先清空再上传，避免删掉的插件在 NAS 上残留
+        remote_plug = posixpath.join(deploy_dir, "app/plugins")
+        rc, out, err = ssh.run_sudo("rm -rf %s && mkdir -p %s"
+                                    % (shlex.quote(remote_plug), shlex.quote(remote_plug)))
+        if rc != 0:
+            raise DeployError("清理远端插件目录失败", (err or out).strip()[:300])
+    for local, rel in plugs:
+        ssh.put_file(local, posixpath.join(deploy_dir, rel))
+        say("  %s→ %s%s" % (DIM, rel, RESET))
+
+    ok("已上传 %d 个文件到 %s（其中插件 %d 个）"
+       % (len(FILES) + len(plugs), deploy_dir, len(plugs)))
 
     step("创建数据目录")
     rc, out, err = ssh.run_sudo(

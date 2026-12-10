@@ -22,8 +22,14 @@ Docker/                 ← 构建上下文，会进镜像的只有这里
   .dockerignore
   app/
     main.py             HTTP API（FastAPI）
+    auth.py             DSM 账号登录
     downloader.py       下载引擎（分片调度 / 续传 / 任务库 / 选项）
+    pluginhost.py       插件加载器（扫描、匹配、改写链接）
     static/index.html   单页界面（IDM 风格工具栏与列表）
+plugins/                ← 插件，和本体分开，一个文件夹一个插件
+  github-accelerate/
+    plugin.json
+    plugin.py
 deploy.py               ← 一键发布脚本（本机跑，不进镜像）
 发布.bat                ← 双击启动 deploy.py
 build_release.py        ← 打包成 zip 放到 ../发布/
@@ -248,7 +254,9 @@ sudo sh dsm-shortcut.sh http://<NAS_IP>:<端口>/
 
 ## 插件
 
-插件放在 `Docker/app/plugins/<插件 id>/`，一个文件夹一个插件，容器启动时自动扫描。安装插件 = 把文件夹丢进去重启容器；卸载 = 删掉文件夹（设置文件会留在 `data/plugins/<插件 id>/` 里，一并删掉才算彻底清干净）。
+**插件和本体是分开的**：本体在 `Docker/`，插件在仓库根目录的 `plugins/`，一个文件夹一个插件。部署时由 `deploy.py` 把 `plugins/<插件 id>/` 上传到 NAS 上的 `app/plugins/<插件 id>/`，容器启动时自动扫描；升级或删插件只需改 `plugins/`，不用动本体代码。
+
+插件自己的运行时数据存在 `data/plugins/<插件 id>/`（在容器数据卷里，重新部署不会丢）。彻底卸载一个插件，除了删 `plugins/` 下的文件夹，还要删掉 `data/plugins/<插件 id>/`。
 
 **每个插件的数据分开存**，互不影响：
 
@@ -266,7 +274,7 @@ sudo sh dsm-shortcut.sh http://<NAS_IP>:<端口>/
 **目录结构**：
 
 ```
-Docker/app/plugins/github-accelerate/
+plugins/github-accelerate/
 ├── plugin.json   # 元信息：id / 名称 / 版本 / scope / match / settings / buttons
 └── plugin.py     # 钩子实现
 ```
