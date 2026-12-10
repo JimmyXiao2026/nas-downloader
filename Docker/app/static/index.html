@@ -246,25 +246,42 @@
 
   /* ---------- 插件面板 ---------- */
   .plug-sec { border-top: 1px solid #e7ecf1; padding-top: 14px; }
-  .plug {
-    border: 1px solid #dfe5eb; border-radius: 6px; padding: 10px 12px;
-    margin-bottom: 10px; background: #fbfcfd;
+  /* 列表 */
+  .plug-list { border: 1px solid #dfe5eb; border-radius: 6px; overflow: hidden; background: #fff; }
+  .plug-row {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+    border-bottom: 1px solid #eef2f6; cursor: pointer;
   }
-  .plug.off { background: #f5f6f7; }
-  .plug-head { display: flex; align-items: center; gap: 8px; }
-  .plug-head b { font-size: 13px; color: #26313c; font-weight: 600; }
-  .plug-head .ver { font-size: 11px; color: #97a1ab; }
-  .plug-head .scope {
-    margin-left: auto; font-size: 11px; color: #5b6b7b;
-    background: #eaeff4; border-radius: 3px; padding: 1px 6px;
+  .plug-row:last-child { border-bottom: 0; }
+  .plug-row:hover { background: #f2f8ff; }
+  .plug-row.off { background: #f8f9fa; }
+  .plug-row .pico { width: 22px; height: 22px; flex: 0 0 auto; color: #6b7987; }
+  .plug-row .pico svg { width: 22px; height: 22px; display: block; }
+  .plug-row .pname { font-size: 13px; color: #202b36; font-weight: 600; }
+  .plug-row .pver { font-size: 11px; color: #98a3ad; }
+  .plug-row .pscope {
+    font-size: 11px; color: #5b6b7b; background: #eef2f6;
+    border-radius: 3px; padding: 1px 6px;
   }
-  .plug-desc { font-size: 12px; color: #7d8790; margin: 5px 0 10px; line-height: 1.5; }
-  .plug.off .plug-body { display: none; }
-  .plug .fld { margin-bottom: 10px; }
-  .plug .fld > label { font-size: 12px; }
-  .plug textarea.inp { height: 108px; }
-  .plug input.inp { height: 30px; font-size: 13px; }
-  .plug select.inp { height: 30px; font-size: 13px; border: 1px solid #ccd4dc; border-radius: 4px; padding: 0 6px; background: #fff; width: 100%; }
+  .plug-row .pgrow { flex: 1 1 auto; }
+  .plug-row .parrow { color: #a8b3bd; font-size: 14px; }
+  .plug-row .sw { flex: 0 0 auto; }
+  /* 详情 */
+  .plug-detail .dhead { display: flex; align-items: center; gap: 9px; margin-bottom: 4px; }
+  .plug-detail .dhead b { font-size: 14px; color: #1f2a35; }
+  .plug-detail .dhead .ver { font-size: 11px; color: #98a3ad; }
+  .plug-detail .dhead .pscope {
+    font-size: 11px; color: #5b6b7b; background: #eef2f6; border-radius: 3px; padding: 1px 6px;
+  }
+  .plug-detail .ddesc { font-size: 12px; color: #7d8790; line-height: 1.55; margin-bottom: 12px; }
+  .plug-detail .fld { margin-bottom: 12px; }
+  .plug-detail .fld > label { font-size: 12.5px; }
+  .plug-detail textarea.inp { height: 108px; }
+  .plug-detail input.inp { height: 32px; }
+  .plug-detail select.inp {
+    height: 32px; font-size: 13px; border: 1px solid #ccd4dc; border-radius: 4px;
+    padding: 0 6px; background: #fff; width: 100%;
+  }
   .plug-err { color: #c0392b; font-size: 12px; margin-top: 6px; }
   .sw { display: inline-flex; align-items: center; cursor: pointer; }
   .sw input { display: none; }
@@ -433,16 +450,35 @@
       </div>
       <div class="fld plug-sec">
         <label>插件</label>
-        <div class="hint" style="margin:0 0 10px">
+        <div class="hint" style="margin:0 0 8px">
           插件可以改主题、加工具栏按钮、改写下载地址。每个插件的设置单独保存在自己的目录里。
         </div>
-        <div id="plugList"></div>
-        <div class="nodata" id="plugEmpty" style="display:block">还没有安装插件。</div>
+        <button class="btn" id="plugOpen">插件设置…</button>
+        <span class="hint" id="plugCount" style="margin-left:9px"></span>
       </div>
     </div>
     <div class="dlg-foot">
       <button class="btn primary" id="optSave">保存</button>
       <button class="btn" data-close="mOpt">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 插件列表 / 设置 -->
+<div class="mask" id="mPlug">
+  <div class="dlg" style="width:560px">
+    <div class="dlg-head"><span id="plugTitle">插件</span><button class="x" data-close="mPlug">✕</button></div>
+    <div class="dlg-body" style="padding-top:12px">
+      <div id="plugListView">
+        <div class="plug-list" id="plugList"></div>
+        <div class="nodata" id="plugEmpty" style="display:none">还没有安装插件。</div>
+      </div>
+      <div class="plug-detail" id="plugDetailView" style="display:none"></div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn" id="plugBack" style="display:none;margin-right:auto">← 返回列表</button>
+      <button class="btn primary" id="plugSave" style="display:none">保存</button>
+      <button class="btn" data-close="mPlug">关闭</button>
     </div>
   </div>
 </div>
@@ -488,6 +524,7 @@
     bwPath: "",
     bwPickCb: null,
     plugins: [],
+    plugEdit: null,
   };
 
   function plugName(pid) {
@@ -991,7 +1028,8 @@
       $("ruleList").textContent = "";
       for (const r of o.site_rules) addRuleRow(r.pattern, r.segments);
       syncRuleEmpty();
-      renderPluginList();
+      const n = S.plugins.length;
+      $("plugCount").textContent = n ? "已安装 " + n + " 个插件" : "还没有安装插件";
       openMask("mOpt");
     } catch (e) { toast(e.message, true); }
   }
@@ -1013,19 +1051,27 @@
     }
     try {
       await api("/api/options", { default_segments: ds, site_rules: rules, max_active: ma, user_agent: $("optUA").value.trim() });
-      await savePlugins();
       closeMask("mOpt");
       toast("选项已保存");
-      await loadPlugins();
     } catch (e) { toast(e.message, true); }
   });
   $("tbOptions").addEventListener("click", openOptions);
+  $("plugOpen").addEventListener("click", () => {
+    openPlugins();
+  });
+  $("plugBack").addEventListener("click", showPluginList);
+  $("plugSave").addEventListener("click", savePluginDetail);
 
   /* ======================= 插件 ======================= */
   const PLUG_ICON =
     '<svg viewBox="0 0 24 24"><path d="M8.4 3.2v3.2M15.6 3.2v3.2" stroke="#5f6f7d" stroke-width="1.6" stroke-linecap="round"/>' +
     '<path d="M6 6.4h12v4.2a6 6 0 0 1-6 6 6 6 0 0 1-6-6z" fill="#eef3f8" stroke="#5f6f7d" stroke-width="1.4" stroke-linejoin="round"/>' +
     '<path d="M12 16.6v3.6a1.6 1.6 0 0 0 1.6 1.6h1.2" fill="none" stroke="#5f6f7d" stroke-width="1.4" stroke-linecap="round"/></svg>';
+
+  const PICO_SMALL =
+    '<svg viewBox="0 0 24 24"><path d="M8.4 3.4v3M15.6 3.4v3" stroke="#7c8a97" stroke-width="1.7" stroke-linecap="round"/>' +
+    '<path d="M6.2 6.4h11.6v4.1a5.8 5.8 0 0 1-11.6 0z" fill="#eef3f8" stroke="#7c8a97" stroke-width="1.4" stroke-linejoin="round"/>' +
+    '<path d="M12 16.4v3.4c0 .9.7 1.6 1.6 1.6h1" fill="none" stroke="#7c8a97" stroke-width="1.4" stroke-linecap="round"/></svg>';
 
   function applyTheme(css) {
     let st = $("plugTheme");
@@ -1138,71 +1184,162 @@
     return fld;
   }
 
+  /* ------- 插件列表（一级） ------- */
   function renderPluginList() {
     const box = $("plugList");
     if (!box) return;
     box.textContent = "";
     $("plugEmpty").style.display = S.plugins.length ? "none" : "block";
+    const n = S.plugins.length;
+    $("plugCount").textContent = n ? "已安装 " + n + " 个插件" : "还没有安装插件";
     for (const p of S.plugins) {
-      const card = document.createElement("div");
-      card.className = "plug" + (p.enabled ? "" : " off");
-      card.dataset.pid = p.id;
+      const row = document.createElement("div");
+      row.className = "plug-row" + (p.enabled ? "" : " off");
+      row.dataset.pid = p.id;
+      row.title = p.description || "";
 
-      const head = document.createElement("div");
-      head.className = "plug-head";
-      const sw = document.createElement("span");
-      sw.className = "sw";
-      sw.innerHTML = '<input type="checkbox" class="p-en"><span></span>';
-      const en = sw.querySelector(".p-en");
-      en.checked = !!p.enabled;
-      en.addEventListener("change", () => card.classList.toggle("off", !en.checked));
-      const nm = document.createElement("b");
+      const ico = document.createElement("span");
+      ico.className = "pico";
+      ico.innerHTML = PICO_SMALL;
+      const nm = document.createElement("span");
+      nm.className = "pname";
       nm.textContent = p.name;
       const ver = document.createElement("span");
-      ver.className = "ver";
+      ver.className = "pver";
       ver.textContent = "v" + p.version;
+      const grow = document.createElement("span");
+      grow.className = "pgrow";
       const sc = document.createElement("span");
-      sc.className = "scope";
-      sc.textContent = p.scope === "global" ? "全局生效" : "按链接生效";
-      head.append(sw, nm, ver, sc);
-      card.appendChild(head);
+      sc.className = "pscope";
+      sc.textContent = p.scope === "global" ? "全局" : "按链接";
 
-      const desc = document.createElement("div");
-      desc.className = "plug-desc";
-      desc.textContent = p.description || "";
-      desc.title = p.author ? "作者：" + p.author : "";
-      card.appendChild(desc);
+      const sw = document.createElement("span");
+      sw.className = "sw";
+      sw.innerHTML = '<input type="checkbox"><span></span>';
+      const en = sw.querySelector("input");
+      en.checked = !!p.enabled;
+      en.addEventListener("click", (e) => e.stopPropagation());
+      en.addEventListener("change", async () => {
+        row.classList.toggle("off", !en.checked);
+        try {
+          const r = await api("/api/plugins/" + encodeURIComponent(p.id), { enabled: en.checked });
+          S.plugins = r.items || S.plugins;
+          applyTheme(r.theme);
+          renderPluginButtons(r.buttons || []);
+          toast(p.name + (en.checked ? " 已启用" : " 已停用"));
+        } catch (e) { toast(e.message, true); en.checked = !en.checked; }
+      });
 
-      const body = document.createElement("div");
-      body.className = "plug-body";
-      if (p.scope !== "global") body.appendChild(matchField(p));
-      for (const f of p.schema || []) body.appendChild(pluginField(p, f, (p.values || {})[f.key]));
-      if (p.error) {
-        const e = document.createElement("div");
-        e.className = "plug-err";
-        e.textContent = "加载失败：" + p.error;
-        body.appendChild(e);
-      }
-      card.appendChild(body);
-      box.appendChild(card);
+      const arrow = document.createElement("span");
+      arrow.className = "parrow";
+      arrow.textContent = "›";
+
+      row.append(ico, nm, ver, grow, sc, sw, arrow);
+      row.addEventListener("click", () => openPluginDetail(p.id));
+      box.appendChild(row);
     }
   }
 
-  async function savePlugins() {
-    for (const card of $("plugList").children) {
-      const pid = card.dataset.pid;
-      const payload = { enabled: card.querySelector(".p-en").checked, values: {} };
-      const m = card.querySelector(".p-match");
-      if (m) payload.match = m.value.split("\n").map((s) => s.trim()).filter(Boolean);
-      for (const inp of card.querySelectorAll("[data-key]")) {
-        const k = inp.dataset.key;
-        if (!k) continue;
-        if (inp.type === "checkbox") payload.values[k] = inp.checked;
-        else if (inp.type === "number") payload.values[k] = inp.value === "" ? null : Number(inp.value);
-        else payload.values[k] = inp.value;
-      }
-      await api("/api/plugins/" + encodeURIComponent(pid), payload);
+  /* ------- 插件详情（二级） ------- */
+  function openPluginDetail(pid) {
+    const p = S.plugins.find((x) => x.id === pid);
+    if (!p) return;
+    const view = $("plugDetailView");
+    view.textContent = "";
+
+    const head = document.createElement("div");
+    head.className = "dhead";
+    const nm = document.createElement("b");
+    nm.textContent = p.name;
+    const ver = document.createElement("span");
+    ver.className = "ver";
+    ver.textContent = "v" + p.version;
+    const sc = document.createElement("span");
+    sc.className = "pscope";
+    sc.textContent = p.scope === "global" ? "全局生效" : "按链接生效";
+    head.append(nm, ver, sc);
+    view.appendChild(head);
+
+    const desc = document.createElement("div");
+    desc.className = "ddesc";
+    desc.textContent = p.description || "";
+    if (p.author) desc.title = "作者：" + p.author;
+    view.appendChild(desc);
+
+    const enFld = document.createElement("div");
+    enFld.className = "fld";
+    const enLine = document.createElement("label");
+    enLine.style.cssText = "display:flex;align-items:center;gap:9px;cursor:pointer";
+    const sw = document.createElement("span");
+    sw.className = "sw";
+    sw.innerHTML = '<input type="checkbox" data-role="enabled"><span></span>';
+    const en = sw.querySelector("input");
+    en.checked = !!p.enabled;
+    const enTxt = document.createElement("span");
+    enTxt.style.cssText = "font-size:12.5px;color:#3a444e";
+    enTxt.textContent = "启用这个插件";
+    enLine.append(sw, enTxt);
+    enFld.appendChild(enLine);
+    view.appendChild(enFld);
+
+    if (p.scope !== "global") view.appendChild(matchField(p));
+    for (const f of p.schema || []) view.appendChild(pluginField(p, f, (p.values || {})[f.key]));
+    if (p.error) {
+      const e = document.createElement("div");
+      e.className = "plug-err";
+      e.textContent = "加载失败：" + p.error;
+      view.appendChild(e);
     }
+
+    S.plugEdit = pid;
+    $("plugTitle").textContent = "插件设置";
+    $("plugListView").style.display = "none";
+    view.style.display = "block";
+    $("plugBack").style.display = "";
+    $("plugSave").style.display = "";
+    $("plugSave").disabled = !!p.error;
+  }
+
+  function showPluginList() {
+    S.plugEdit = null;
+    $("plugTitle").textContent = "插件";
+    $("plugDetailView").style.display = "none";
+    $("plugListView").style.display = "";
+    $("plugBack").style.display = "none";
+    $("plugSave").style.display = "none";
+  }
+
+  function openPlugins() {
+    renderPluginList();
+    showPluginList();
+    openMask("mPlug");
+  }
+
+  async function savePluginDetail() {
+    const pid = S.plugEdit;
+    if (!pid) return;
+    const view = $("plugDetailView");
+    const payload = { values: {} };
+    const en = view.querySelector('[data-role="enabled"]');
+    if (en) payload.enabled = en.checked;
+    const m = view.querySelector(".p-match");
+    if (m) payload.match = m.value.split("\n").map((s) => s.trim()).filter(Boolean);
+    for (const inp of view.querySelectorAll("[data-key]")) {
+      const k = inp.dataset.key;
+      if (!k) continue;
+      if (inp.type === "checkbox") payload.values[k] = inp.checked;
+      else if (inp.type === "number") payload.values[k] = inp.value === "" ? null : Number(inp.value);
+      else payload.values[k] = inp.value;
+    }
+    try {
+      const r = await api("/api/plugins/" + encodeURIComponent(pid), payload);
+      S.plugins = r.items || S.plugins;
+      applyTheme(r.theme);
+      renderPluginButtons(r.buttons || []);
+      renderPluginList();
+      showPluginList();
+      toast("插件设置已保存");
+    } catch (e) { toast(e.message, true); }
   }
 
   async function loadPlugins() {
