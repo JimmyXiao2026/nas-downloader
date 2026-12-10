@@ -22,6 +22,15 @@ SKIP_NAMES = {"__pycache__", ".DS_Store", "data", "downloads"}
 SKIP_EXT = {".pyc", ".pyo", ".part", ".log"}
 
 
+def plugin_root():
+    """插件目录：本仓库 plugins/ → 同级 ../插件（plugins 分支的 worktree）"""
+    for p in (os.path.join(BASE, PLUGIN_DIR),
+              os.path.join(os.path.dirname(BASE), "插件")):
+        if os.path.isdir(p):
+            return p
+    return None
+
+
 def main():
     ver = sys.argv[1] if len(sys.argv) > 1 else "1.0.0"
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -47,16 +56,24 @@ def main():
                     z.write(full, rel)
 
         # 插件：plugins/<插件 id>/... → Docker/app/plugins/<插件 id>/...
-        proot = os.path.join(BASE, PLUGIN_DIR)
-        if os.path.isdir(proot):
-            for cur, dirs, files in os.walk(proot):
-                dirs[:] = [x for x in dirs if x not in SKIP_NAMES]
-                for f in files:
-                    if f in SKIP_NAMES or os.path.splitext(f)[1] in SKIP_EXT:
-                        continue
-                    full = os.path.join(cur, f)
-                    rel = os.path.relpath(full, proot).replace(os.sep, "/")
-                    z.write(full, PLUGIN_TARGET + "/" + rel)
+        proot = plugin_root()
+        if proot:
+            ids = sorted(x for x in os.listdir(proot)
+                         if os.path.isfile(os.path.join(proot, x, "plugin.json")))
+            print("插件目录：%s（%d 个：%s）" % (proot, len(ids), ", ".join(ids) or "无"))
+            for pid in ids:
+                for cur, dirs, files in os.walk(os.path.join(proot, pid)):
+                    dirs[:] = [x for x in dirs
+                               if x not in SKIP_NAMES and not x.startswith(".")]
+                    for f in files:
+                        if f in SKIP_NAMES or f.startswith(".") \
+                                or os.path.splitext(f)[1] in SKIP_EXT:
+                            continue
+                        full = os.path.join(cur, f)
+                        rel = os.path.relpath(full, proot).replace(os.sep, "/")
+                        z.write(full, PLUGIN_TARGET + "/" + rel)
+        else:
+            print("警告：没找到插件目录，包内将没有插件")
 
     size = os.path.getsize(zpath) / 1024.0
     print("已生成：%s（%.1f KB）" % (zpath, size))
