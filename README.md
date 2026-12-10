@@ -5,16 +5,16 @@
 ## 目录
 
 ```
-plugins/<插件 id>/
+<插件 id>/
 ├── plugin.json   元信息 + 设置项 + 工具栏按钮
 └── plugin.py     钩子实现
 ```
 
-文件夹名要和 `plugin.json` 里的 `id` 一致。
+分支根目录下直接是各个插件文件夹，一个文件夹一个插件。文件夹名要和 `plugin.json` 里的 `id` 一致。
 
 ## 怎么用
 
-把插件目录拷到 NAS 上的 `app/plugins/` 下（或者用本体仓库里的 `deploy.py --plugins <这个分支的 plugins 目录>` 部署），重启容器即可。插件自己的设置存在 `data/plugins/<插件 id>/`，跟着数据卷走。
+把插件文件夹拷到 NAS 上的 `app/plugins/` 下（或者用本体仓库里的 `deploy.py --plugins <这个分支的目录>` 部署），重启容器即可。插件自己的设置存在 `data/plugins/<插件 id>/`，跟着数据卷走。
 
 ## plugin.json
 
