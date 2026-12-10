@@ -38,6 +38,7 @@ CONFIG = {
     "password": os.getenv("NAS_PASSWORD", ""),            # 留空则运行时提示输入
     "port": int(os.getenv("NAS_PORT", "6800")),           # 部署端口（容器对外）
     "base_image": os.getenv("NAS_BASE_IMAGE", ""),        # 留空自动试镜像源
+    "plugins": os.getenv("NAS_PLUGINS", ""),              # 插件目录，留空自动找
 }
 
 DEFAULT_DIR = "/volume1"          # TUI 初始目录
@@ -71,20 +72,38 @@ FILES = [
 ]
 
 
-def plugin_files():
-    """返回 (本地路径, 远端相对路径) 列表
+def plugin_root():
+    """插件目录在哪
 
-    仓库里插件和本体是分开的：本体在 Docker/，插件在根目录 plugins/<插件 id>/。
-    部署时插件要落进容器的 app/plugins/<插件 id>/。
+    本体（本仓库）不含插件，插件在独立的 plugins 分支里：
+      1. --plugins 参数或环境变量 NAS_PLUGINS 指定
+      2. 本仓库根下的 plugins/（如果当前分支恰好带插件）
+      3. 同级 worktree：../插件/plugins（git worktree add ../插件 plugins 检出的）
     """
-    root = os.path.join(BASE_DIR, "plugins")
+    cands = []
+    if CONFIG.get("plugins"):
+        cands.append(CONFIG["plugins"])
+    env = os.getenv("NAS_PLUGINS", "").strip()
+    if env:
+        cands.append(env)
+    cands.append(os.path.join(BASE_DIR, "plugins"))
+    cands.append(os.path.join(os.path.dirname(BASE_DIR), "插件", "plugins"))
+    for p in cands:
+        if p and os.path.isdir(p):
+            return os.path.abspath(p)
+    return None
+
+
+def plugin_files():
+    """返回 (本地路径, 远端相对路径) 列表，落点是容器的 app/plugins/<插件 id>/"""
+    root = plugin_root()
     out = []
-    if not os.path.isdir(root):
+    if not root:
         return out
     for dirpath, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
         for fn in sorted(files):
-            if fn.endswith((".pyc", ".pyo")):
+            if fn.endswith((".pyc", ".pyo")) or fn == "README.md" and dirpath == root:
                 continue
             local = os.path.join(dirpath, fn)
             rel = os.path.relpath(local, root).replace(os.sep, "/")
@@ -446,6 +465,10 @@ def build_and_deploy(ssh, deploy_dir, download_dir, port, base_image):
 
     plugs = plugin_files()
     if plugs:
+        say("  %s插件目录：%s%s" % (DIM, plugin_root(), RESET))
+    else:
+        say("  %s没有找到插件目录，只部署本体（可用 --plugins 指定）%s" % (YELLOW, RESET))
+    if plugs:
         # 插件目录完全由仓库管理：先清空再上传，避免删掉的插件在 NAS 上残留
         remote_plug = posixpath.join(deploy_dir, "app/plugins")
         rc, out, err = ssh.run_sudo("rm -rf %s && mkdir -p %s"
@@ -572,6 +595,7 @@ def main():
     CONFIG["host"] = opt("--host", CONFIG["host"])
     CONFIG["ssh_port"] = int(opt("--ssh-port", CONFIG["ssh_port"]))
     CONFIG["user"] = opt("--user", CONFIG["user"])
+    CONFIG["plugins"] = opt("--plugins", CONFIG["plugins"])
     CONFIG["port"] = int(opt("--port", CONFIG["port"]))
     CONFIG["password"] = opt("--password", CONFIG["password"])
 
