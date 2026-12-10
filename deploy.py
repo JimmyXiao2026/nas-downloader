@@ -75,11 +75,12 @@ FILES = [
 def plugin_root():
     """插件目录在哪
 
-    本体（本仓库）不含插件，插件在独立的 plugins 分支里：
+    本体（本仓库）不含插件，插件在独立的 plugins 分支里（分支根下一层就是各插件文件夹）：
       1. --plugins 参数或环境变量 NAS_PLUGINS 指定
       2. 本仓库根下的 plugins/（如果当前分支恰好带插件）
-      3. 同级 worktree：../插件/plugins（git worktree add ../插件 plugins 检出的）
+      3. 同级 worktree：../插件（git worktree add ../插件 plugins 检出的目录）
     """
+    here = os.path.dirname(BASE_DIR)
     cands = []
     if CONFIG.get("plugins"):
         cands.append(CONFIG["plugins"])
@@ -87,7 +88,8 @@ def plugin_root():
     if env:
         cands.append(env)
     cands.append(os.path.join(BASE_DIR, "plugins"))
-    cands.append(os.path.join(os.path.dirname(BASE_DIR), "插件", "plugins"))
+    cands.append(os.path.join(here, "插件"))
+    cands.append(os.path.join(here, "插件", "plugins"))
     for p in cands:
         if p and os.path.isdir(p):
             return os.path.abspath(p)
@@ -95,19 +97,28 @@ def plugin_root():
 
 
 def plugin_files():
-    """返回 (本地路径, 远端相对路径) 列表，落点是容器的 app/plugins/<插件 id>/"""
+    """返回 (本地路径, 远端相对路径) 列表，落点是容器的 app/plugins/<插件 id>/
+
+    只认「直接子目录 + 里面有 plugin.json」的文件夹，README、.git 之类不会被带上去。
+    """
     root = plugin_root()
     out = []
     if not root:
         return out
-    for dirpath, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d != "__pycache__"]
-        for fn in sorted(files):
-            if fn.endswith((".pyc", ".pyo")) or fn == "README.md" and dirpath == root:
-                continue
-            local = os.path.join(dirpath, fn)
-            rel = os.path.relpath(local, root).replace(os.sep, "/")
-            out.append((local, "app/plugins/" + rel))
+    for name in sorted(os.listdir(root)):
+        pdir = os.path.join(root, name)
+        if name.startswith(".") or not os.path.isdir(pdir):
+            continue
+        if not os.path.isfile(os.path.join(pdir, "plugin.json")):
+            continue
+        for dirpath, dirs, files in os.walk(pdir):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            for fn in sorted(files):
+                if fn.endswith((".pyc", ".pyo")):
+                    continue
+                local = os.path.join(dirpath, fn)
+                rel = os.path.relpath(local, root).replace(os.sep, "/")
+                out.append((local, "app/plugins/" + rel))
     return sorted(out, key=lambda x: x[1])
 
 # =========================================================================== #
