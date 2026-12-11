@@ -30,7 +30,19 @@ PUBLIC = {"/api/login", "/favicon.ico", "/login"}
 
 
 def current_user(request: Request):
-    return sessions.user(request.cookies.get(auth.COOKIE, ""))
+    """会话身份：优先 cookie，也接受 Authorization: Bearer 和 ?token=
+
+    Bearer 这条是给油猴脚本/第三方客户端用的——跨站请求拿不到 cookie，
+    所以登录接口会把同一个 token 一起返回，由调用方自己带。
+    """
+    token = request.cookies.get(auth.COOKIE, "")
+    if not token:
+        h = (request.headers.get("authorization") or "").strip()
+        if h[:7].lower() == "bearer ":
+            token = h[7:].strip()
+    if not token:
+        token = request.query_params.get("token") or ""
+    return sessions.user(token)
 
 
 def me(request: Request) -> str:
@@ -76,7 +88,7 @@ async def login(request: Request, payload: dict = Body(...)):
         raise HTTPException(401, msg or "登录失败")
     auth.clear_fail(ip)
     token = sessions.create(user)
-    resp = JSONResponse({"ok": True, "user": user})
+    resp = JSONResponse({"ok": True, "user": user, "token": token})
     resp.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_DAYS * 86400,
                     httponly=True, samesite="lax", path="/")
     return resp
