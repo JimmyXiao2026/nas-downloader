@@ -24,7 +24,7 @@
       "label": "Cookie",
       "default": "",
       "placeholder": "__puus=...",
-      "hint": "从浏览器登录夸克网盘后复制整条 Cookie。至少要有 __puus，没有它大文件会被拒。"
+      "hint": "必填。在 pan.quark.cn 页面按 F12，在 Console 里执行 document.cookie 复制整条粘进来。LinkSwift 推给 IDM 的就是这一整条，没有它源站会回 412，而且 412 会被 CDN 缓存住。"
     },
     {
       "key": "referer",
@@ -37,9 +37,9 @@
       "key": "origin",
       "type": "text",
       "label": "Origin",
-      "default": "",
+      "default": "https://pan.quark.cn",
       "placeholder": "留空 = 不发 Origin",
-      "hint": "有的节点会校验 Origin，遇到 403 可以填 https://pan.quark.cn 试试。"
+      "hint": "LinkSwift 默认发 location.origin，也就是 https://pan.quark.cn。"
     }
   ]
 }

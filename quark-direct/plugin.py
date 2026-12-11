@@ -29,6 +29,9 @@ def transform_url(url, values, ctx):
 def headers(values, ctx):
     h = {}
 
+    # LinkSwift 推给 IDM 的 Request Headers 就是这个组合（standHeaders + 任务自带头）
+    h["Accept"] = "*/*"
+
     ua = _g(values, "user_agent") or DEFAULT_UA
     h["User-Agent"] = ua
 
