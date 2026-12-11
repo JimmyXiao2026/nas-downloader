@@ -29,6 +29,22 @@ _ua_cache = {}          # host -> 该站点实测可用的 UA
 _ua_lock = threading.Lock()
 
 
+def http_hint(code):
+    """把裸状态码翻译成人能看懂的原因"""
+    if code == 412:
+        return ("HTTP 412 直链被 CDN 拒绝。这类直链（夸克、百度、迅雷等）带一次性签名，"
+                "并发请求多了、或者放太久就会失效。重新抓一条链接，"
+                "并在「选项 → 站点分片上限」里给该站设 1–2 片再试")
+    if code == 403:
+        return ("HTTP 403 服务器拒绝访问。多半是防盗链，缺 UA / Referer / Cookie，"
+                "看看「插件设置」里有没有对应站点的插件")
+    if code == 404:
+        return "HTTP 404 链接已失效，重新抓一次"
+    if code in (429, 503):
+        return "HTTP %s 服务器限流，等一会儿或把分片数调小再试" % code
+    return "HTTP %s" % code
+
+
 def ua_for(url, custom=""):
     """优先用户自定义，其次该站点上次成功的 UA，最后内置链"""
     if custom:
@@ -610,7 +626,7 @@ class Engine:
                 ranges = (resp.headers.get("Accept-Ranges", "").lower() == "bytes"
                           and total > 0)
             else:
-                raise RuntimeError("服务器返回 HTTP %s" % code)
+                raise RuntimeError(http_hint(code))
             if code == 200 and total == 0:
                 ranges = False
             name = guess_name(resp.url, resp)
@@ -720,7 +736,7 @@ class Engine:
                     if r.status_code not in (200, 206):
                         code = r.status_code
                         r.close()
-                        raise RuntimeError("HTTP %s" % code)
+                        raise RuntimeError(http_hint(code))
                     f.seek(start)
                     for chunk in r.iter_content(CHUNK):
                         if t.stop_flag.is_set():
@@ -777,7 +793,7 @@ class Engine:
             code = r.status_code
             r.close()
             sess.close()
-            raise RuntimeError("HTTP %s" % code)
+            raise RuntimeError(http_hint(code))
         if start and r.status_code != 206:
             start = 0
         done = start
