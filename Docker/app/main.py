@@ -62,10 +62,17 @@ async def guard(request: Request, call_next):
     path = request.url.path
     if path in PUBLIC:
         return await call_next(request)
+    cookie_token = request.cookies.get(auth.COOKIE, "")
+    query_token = request.query_params.get("token") or ""
     if current_user(request):
         resp = await call_next(request)
         if path.startswith("/api/"):
             resp.headers["Cache-Control"] = "no-store"
+        # 用 ?token= 打开页面（油猴推送后自动跳转）时，把 token 落成 cookie，
+        # 之后的页面请求就不用再带参数了
+        if query_token and not sessions.user(cookie_token):
+            resp.set_cookie(auth.COOKIE, query_token, max_age=auth.SESSION_DAYS * 86400,
+                            httponly=True, samesite="lax", path="/")
         return resp
     if path.startswith("/api/"):
         return JSONResponse({"detail": "未登录"}, status_code=401)
