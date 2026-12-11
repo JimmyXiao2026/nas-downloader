@@ -258,7 +258,13 @@ LOGIN_PAGE = """<!DOCTYPE html>
         body: JSON.stringify({username: u, password: p})
       });
       const d = await r.json().catch(() => ({}));
-      if (r.ok && d.ok) { location.replace('/'); return; }
+      if (r.ok && d.ok) {
+        // 保留地址栏参数（比如推送过来的 ?add=...），登录完直接回到那一步
+        const back = (location.pathname === '/login' || location.pathname === '/login/')
+          ? '/' : (location.pathname + location.search);
+        location.replace(back);
+        return;
+      }
       w.textContent = d.detail || '登录失败';
     } catch (e) { w.textContent = '网络错误'; }
     b.disabled = false;

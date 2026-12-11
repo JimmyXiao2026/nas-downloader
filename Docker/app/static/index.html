@@ -375,7 +375,7 @@
   <div class="dlg">
     <div class="dlg-head"><span>新建下载任务</span><button class="x" data-close="mNew">✕</button></div>
     <div class="dlg-tool">
-      <button class="btn primary" id="btnStart">开始</button>
+      <button class="btn primary" id="btnStart">开始下载</button>
       <button class="btn" data-close="mNew">取消</button>
     </div>
     <div class="dlg-body">
@@ -1440,20 +1440,24 @@
   }
 
   /* ======================= 新建任务 ======================= */
-  $("tbNew").addEventListener("click", () => {
-    $("urlBox").value = "";
+  function openNew(links, autoPick) {
+    const list = (links || []).filter(Boolean);
+    $("urlBox").value = list.join("\n");
     $("dirBox").value = "";
     openMask("mNew");
-    setTimeout(() => $("urlBox").focus(), 30);
+    setTimeout(() => (list.length ? $("btnStart").focus() : $("urlBox").focus()), 30);
+    const pick = () => showBrowse($("dirBox").value.trim(), (p) => { $("dirBox").value = p || ""; });
     // 回填该账户上次用的目录
     api("/api/config").then((c) => {
       if (!$("dirBox").value && c.last_dir) $("dirBox").value = c.last_dir;
-    }).catch(() => {});
+      if (autoPick) pick();
+    }).catch(() => { if (autoPick) pick(); });
     api("/api/options").then((o) => {
       $("newHint").textContent = "支持 HTTP / HTTPS，单任务默认 " + o.default_segments +
         " 线程分片下载；服务器不支持断点续传时自动改为单线程。";
     }).catch(() => {});
-  });
+  }
+  $("tbNew").addEventListener("click", () => openNew());
   $("btnStart").addEventListener("click", async () => {
     const raw = $("urlBox").value;
     const urls = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
@@ -1517,6 +1521,19 @@
 
   refresh();
   setInterval(refresh, 1000);
+
+  // 外部推送：/?add=<url>（可以重复，或在一行里用 | 分隔）
+  // 未登录时这里根本执行不到——服务端会先给登录页，登录后带着同样的参数回到本页
+  (function () {
+    const q = new URLSearchParams(location.search);
+    const links = q.getAll("add")
+      .flatMap((v) => String(v).split("|"))
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!links.length) return;
+    history.replaceState(null, "", location.pathname);
+    setTimeout(() => openNew(links, true), 500);
+  })();
   loadPlugins();
 })();
 </script>
