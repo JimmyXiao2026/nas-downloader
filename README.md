@@ -36,7 +36,7 @@
 | 钩子 | 作用 |
 | --- | --- |
 | `transform_url(url, settings, ctx)` | 改写下载链接，返回新链接；返回原样表示不改 |
-| `headers(settings, ctx)` | 返回要附加的请求头，如 `{"Cookie": "...", "User-Agent": "..."}` |
+| `headers(settings, ctx)` | 返回要附加的请求头，如 `{"Cookie": "...", "User-Agent": "..."}`。只实现这一个也能生效，不必改链接 |
 | `theme(settings)` | 返回一段 CSS，只有 `scope=global` 的插件会用到 |
 | `on_button(action, settings, params)` | 工具栏按钮点击后的回调，返回 `{"ok": True, "message": "..."}` |
 
@@ -47,3 +47,4 @@
 ## 已收录
 
 - `github-accelerate` —— GitHub 文件下载自动加速，默认前缀 `https://fastgit.cc/`，可在选项里改。只处理 release 附件、`archive`、`raw`、`suites`、`*.githubusercontent.com`、`codeload.github.com` 这些真正的文件链接，仓库主页和 blob 页面不动。
+- `quark-direct` —— 夸克网盘直链（LinkSwift 等脚本抓出来的那种）会校验客户端 UA + `Referer: https://pan.quark.cn/` + Cookie，缺一样就 403。这个插件把三样补进请求头，链接本身不改。Cookie 要在插件设置里填（至少要有 `__puus`）。
