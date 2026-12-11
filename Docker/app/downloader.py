@@ -63,12 +63,24 @@ def remember_ua(url, ua):
 CHUNK = 256 * 1024          # 每次读取的块大小
 MIN_SEG = 1024 * 1024       # 小于 1MB 不分片
 MAX_RETRY = 8               # 单个分片最大重试次数
+START_CONN = 4              # 渐进并发的起点：先开 4 条连接
+GROW_STEP = 1.5             # 每稳跑这么久，加一条连接
+GROW_PAUSE = 10.0           # 撞到 412/限流后，这么久之内不许加
+THROTTLE_SLEEP = 8.0        # 撞到 412 后全队先歇 8s，再翻倍，最多 120s
 MAX_SEGMENTS = 64           # 允许的最大分片数（可为奇数）
 MAX_ACTIVE_LIMIT = 32       # 同时下载任务数的上限
 
 
 class StopRequested(Exception):
     """用户主动停止"""
+
+
+class Throttled(Exception):
+    """被 CDN 限流（412 / 429 / 503），歇一会儿再试，不算普通失败"""
+
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
 
 
 # --------------------------------------------------------------------------- #
@@ -161,6 +173,12 @@ class Task:
         self.threads = []
         self._lb = 0
         self._lt = 0.0
+        # 渐进并发：先开 START_CONN 个，跑顺了再一个个加；遇到 412 就退回来
+        self.conn_limit = 0
+        self.hit_412 = 0            # 分片线程报告的 412/限流次数
+        self.grow_pause = 0.0       # 这个时间点之前不再加连接
+        self.throttle_until = 0.0   # 全队统一休息到什么时候（被 CDN 限流时）
+        self.conn_lock = threading.Lock()
 
     def current_bytes(self) -> int:
         if self.total > 0 and self.segs:
@@ -685,16 +703,49 @@ class Engine:
             self._finalize(t)
             return
 
-        threads = []
-        for seg in t.segs:
-            if seg["done"] < seg["end"] - seg["start"] + 1:
-                th = threading.Thread(target=self._seg_worker, args=(t, seg),
-                                      daemon=True)
-                th.start()
-                threads.append(th)
-        t.threads = threads
-        while any(th.is_alive() for th in threads):
-            time.sleep(0.3)
+        pend = [seg for seg in t.segs
+                if seg["done"] < seg["end"] - seg["start"] + 1]
+        if not pend:
+            self._finalize(t)
+            return
+
+        # 先开 START_CONN 条，跑顺了再一点点加；撞到 412 就退回来
+        t.conn_limit = min(START_CONN, len(pend))
+        t.hit_412 = 0
+        t.grow_pause = time.time() + GROW_STEP
+        seen_412 = 0
+        alive = []
+        try:
+            while pend or any(th.is_alive() for th in alive):
+                if t.stop_flag.is_set():
+                    raise StopRequested()
+                alive = [th for th in alive if th.is_alive()]
+
+                # 启动新分片，不超过当前并发上限
+                while pend and len(alive) < t.conn_limit:
+                    seg = pend.pop(0)
+                    th = threading.Thread(target=self._seg_worker, args=(t, seg),
+                                          daemon=True)
+                    th.start()
+                    alive.append(th)
+
+                now = time.time()
+                if t.hit_412 > seen_412:
+                    # 被限流：直接退回单连接，全队一起歇，别一个接一个去撞
+                    seen_412 = t.hit_412
+                    t.conn_limit = 1
+                    t.grow_pause = now + GROW_PAUSE * 3
+                    if pend:
+                        pend.insert(0, pend.pop())      # 换一个分片试试
+                elif now >= t.grow_pause and t.conn_limit < len(t.segs) and pend:
+                    step = GROW_STEP * 6 if seen_412 else GROW_STEP
+                    t.conn_limit += 1
+                    t.grow_pause = now + step
+
+                t.threads = alive
+                time.sleep(0.25)
+        finally:
+            t.threads = alive
         if t.stop_flag.is_set():
             raise StopRequested()
         if t.error:
@@ -703,6 +754,20 @@ class Engine:
             if seg["done"] < seg["end"] - seg["start"] + 1:
                 raise RuntimeError("分片下载不完整，请重新继续任务")
         self._finalize(t)
+
+    def _wait_slot(self, t, seg):
+        """等一个连接名额：受 conn_limit 和全队退避双重约束"""
+        while not t.stop_flag.is_set():
+            wait_to = t.throttle_until - time.time()
+            if wait_to > 0:
+                time.sleep(min(wait_to, 3.0))
+                continue
+            with t.conn_lock:
+                if len(t.live_segs) < max(1, t.conn_limit):
+                    t.live_segs.add(seg["start"])
+                    return True
+            time.sleep(0.15)
+        return False
 
     def _seg_worker(self, t, seg):
         """单个分片下载线程"""
@@ -715,11 +780,13 @@ class Engine:
         f = open(part, "r+b")
         try:
             attempt = 0
+            thr_n = 0
             while seg["done"] < need:
                 if t.stop_flag.is_set():
                     return
                 start = seg["start"] + seg["done"]
-                t.live_segs.add(seg["start"])
+                if not self._wait_slot(t, seg):
+                    return
                 try:
                     r = sess.get(t.url, stream=True, timeout=(20, 40),
                                  headers={"Range": "bytes=%d-%d" % (start, seg["end"])})
@@ -736,6 +803,8 @@ class Engine:
                     if r.status_code not in (200, 206):
                         code = r.status_code
                         r.close()
+                        if code in (412, 429, 503):
+                            raise Throttled(code)
                         raise RuntimeError(http_hint(code))
                     f.seek(start)
                     for chunk in r.iter_content(CHUNK):
@@ -753,6 +822,19 @@ class Engine:
                             break
                     r.close()
                     attempt = 0
+                except Throttled as e:                  # 被 CDN 限流
+                    if t.stop_flag.is_set():
+                        return
+                    t.hit_412 += 1
+                    thr_n += 1
+                    if thr_n > 8:
+                        t.error = "分片 %d 连续被限流：%s" % (seg["start"],
+                                                    http_hint(e.code))
+                        t.stop_flag.set()
+                        return
+                    # 指数退避，全队同步等待，避免并发越打越死
+                    back = min(THROTTLE_SLEEP * (2 ** (thr_n - 1)), 120.0)
+                    t.throttle_until = max(t.throttle_until, time.time() + back)
                 except Exception as e:                  # noqa: BLE001
                     if t.stop_flag.is_set():
                         return
