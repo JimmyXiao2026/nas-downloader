@@ -595,9 +595,16 @@ class Engine:
             code = resp.status_code
             total, ranges = 0, False
             if code == 206:
-                m = re.search(r"/\s*(\d+)", resp.headers.get("Content-Range", ""))
-                total = int(m.group(1)) if m else 0
-                ranges = total > 0
+                # 必须真的从第 0 字节开始、只回 1 个字节，才算 Range 生效
+                cr = resp.headers.get("Content-Range", "")
+                m = re.match(r"bytes\s+(\d+)-(\d+)\s*/\s*(\d+|\*)", cr.strip(), re.I)
+                if m:
+                    total = int(m.group(3)) if m.group(3) != "*" else 0
+                    ranges = (total > 0 and int(m.group(1)) == 0
+                              and int(m.group(2)) == 0)
+                else:
+                    # 没给 Content-Range 的信息不可信，按单线程处理
+                    total, ranges = 0, False
             elif code == 200:
                 total = int(resp.headers.get("Content-Length") or 0)
                 ranges = (resp.headers.get("Accept-Ranges", "").lower() == "bytes"

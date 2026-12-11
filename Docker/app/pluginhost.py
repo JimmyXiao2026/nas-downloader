@@ -206,6 +206,7 @@ class PluginManager:
     def apply_url(self, url):
         """按顺序让命中的插件改写链接。
 
+        插件可以只改写链接、只加请求头，或两者都做。
         返回 (新链接, [命中的插件 id], 附加请求头)
         """
         u = (url or "").strip()
@@ -215,17 +216,17 @@ class PluginManager:
         for p in cands:
             if p.scope != "url" or not self.matches(p, u):
                 continue
+            hit = False
             fn = p.fn("transform_url")
-            if not fn:
-                continue
-            try:
-                nu = fn(u, self.values(p), {"url": u})
-            except Exception:                            # noqa: BLE001
-                continue
-            if not isinstance(nu, str) or not nu.strip() or nu.strip() == u:
-                continue
-            u = nu.strip()
-            used.append(p.id)
+            if fn:
+                try:
+                    nu = fn(u, self.values(p), {"url": u})
+                except Exception:                        # noqa: BLE001
+                    nu = None
+                if isinstance(nu, str) and nu.strip() and nu.strip() != u:
+                    u = nu.strip()
+                    hit = True
+            # headers 钩子独立执行：插件可能只加 UA/Referer/Cookie，不改链接
             hfn = p.fn("headers")
             if hfn:
                 try:
@@ -234,8 +235,11 @@ class PluginManager:
                         for k, v in h.items():
                             if str(k).strip() and str(v) != "":
                                 headers[str(k)] = str(v)
+                                hit = True
                 except Exception:                        # noqa: BLE001
                     pass
+            if hit:
+                used.append(p.id)
         return u, used, headers
 
     def theme_css(self):

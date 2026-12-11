@@ -193,8 +193,9 @@ def plugin_preview(payload: dict = Body(...)):
         u = (raw or "").strip()
         if not u:
             continue
-        nu, used, _h = plugins.apply_url(u)
-        out.append({"from": u, "to": nu, "plugins": used})
+        nu, used, hdrs = plugins.apply_url(u)
+        out.append({"from": u, "to": nu, "plugins": used,
+                    "headers": sorted(hdrs.keys())})
     return {"items": out}
 
 
